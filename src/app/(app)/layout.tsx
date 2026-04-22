@@ -1,13 +1,5 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
-import {
-  LayoutDashboard,
-  Home,
-  Receipt,
-  CalendarClock,
-  Target,
-  type LucideIcon,
-} from "lucide-react";
 import { auth, signOut } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { KinLogo } from "@/components/kin-logo";
@@ -15,7 +7,7 @@ import { ThemeToggle } from "@/components/theme-toggle";
 import { DemoModeButton } from "@/components/demo-mode-button";
 import { DemoBanner } from "@/components/demo-banner";
 import { MobileNav } from "@/components/mobile-nav";
-import { MobileTabBar, type MobileTab } from "@/components/mobile-tab-bar";
+import { MobileTabBar } from "@/components/mobile-tab-bar";
 import { ServiceWorkerRegistrar } from "@/components/service-worker-registrar";
 import { getTheme } from "@/lib/theme";
 import { isDemoEmail } from "@/lib/demo";
@@ -37,19 +29,6 @@ const FOCUSED_NAV: NavItem[] = [
   { href: "/transactions", label: "Transactions" },
   { href: "/budgets", label: "Budgets" },
   { href: "/settings", label: "Settings" },
-];
-
-const FULL_TABS: MobileTab[] = [
-  { href: "/dashboard", label: "Home", Icon: LayoutDashboard },
-  { href: "/transactions", label: "Activity", Icon: Receipt },
-  { href: "/upcoming", label: "Upcoming", Icon: CalendarClock },
-  { href: "/budgets", label: "Budgets", Icon: Target },
-];
-
-const FOCUSED_TABS: MobileTab[] = [
-  { href: "/this-week", label: "This Week", Icon: Home },
-  { href: "/transactions", label: "Activity", Icon: Receipt },
-  { href: "/budgets", label: "Budgets", Icon: Target },
 ];
 
 async function signOutAction() {
@@ -121,7 +100,6 @@ export default async function AppLayout({
   }
 
   const nav = showFullApp ? FULL_NAV : FOCUSED_NAV;
-  const tabs = showFullApp ? FULL_TABS : FOCUSED_TABS;
   const homeHref = showFullApp ? "/dashboard" : "/this-week";
 
   const footer = (
@@ -162,7 +140,7 @@ export default async function AppLayout({
           {children}
         </main>
       </div>
-      <MobileTabBar tabs={tabs} />
+      <MobileTabBar mode={showFullApp ? "full" : "focused"} />
       <ServiceWorkerRegistrar />
     </div>
   );

@@ -2,12 +2,33 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { LucideIcon } from "lucide-react";
+import {
+  LayoutDashboard,
+  Home,
+  Receipt,
+  CalendarClock,
+  Target,
+  type LucideIcon,
+} from "lucide-react";
 
-export type MobileTab = { href: string; label: string; Icon: LucideIcon };
+type Tab = { href: string; label: string; Icon: LucideIcon };
 
-export function MobileTabBar({ tabs }: { tabs: MobileTab[] }) {
+const FULL_TABS: Tab[] = [
+  { href: "/dashboard", label: "Home", Icon: LayoutDashboard },
+  { href: "/transactions", label: "Activity", Icon: Receipt },
+  { href: "/upcoming", label: "Upcoming", Icon: CalendarClock },
+  { href: "/budgets", label: "Budgets", Icon: Target },
+];
+
+const FOCUSED_TABS: Tab[] = [
+  { href: "/this-week", label: "This Week", Icon: Home },
+  { href: "/transactions", label: "Activity", Icon: Receipt },
+  { href: "/budgets", label: "Budgets", Icon: Target },
+];
+
+export function MobileTabBar({ mode }: { mode: "full" | "focused" }) {
   const pathname = usePathname();
+  const tabs = mode === "full" ? FULL_TABS : FOCUSED_TABS;
 
   return (
     <nav
