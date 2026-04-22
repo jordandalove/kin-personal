@@ -11,9 +11,11 @@ export type MobileNavItem = { href: string; label: string };
 export function MobileNav({
   items,
   footer,
+  homeHref = "/dashboard",
 }: {
   items: MobileNavItem[];
   footer: React.ReactNode;
+  homeHref?: string;
 }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -48,7 +50,7 @@ export function MobileNav({
       {/* Top bar — visible only below lg */}
       <div className="sticky top-0 z-30 flex items-center justify-between border-b border-foreground/10 bg-surface/80 px-4 py-3 backdrop-blur lg:hidden">
         <Link
-          href="/dashboard"
+          href={homeHref}
           className="flex items-center gap-2 transition-transform active:scale-95"
         >
           <KinLogo variant="icon" size={28} />
@@ -96,7 +98,7 @@ export function MobileNav({
         >
           <div className="flex items-center justify-between border-b border-foreground/10 p-4">
             <Link
-              href="/dashboard"
+              href={homeHref}
               onClick={() => setOpen(false)}
               className="flex items-center gap-2 transition-transform active:scale-95"
             >
@@ -120,7 +122,9 @@ export function MobileNav({
             {items.map((item, i) => {
               const active =
                 pathname === item.href ||
-                (item.href !== "/dashboard" && pathname.startsWith(item.href));
+                (item.href !== "/dashboard" &&
+                  item.href !== "/this-week" &&
+                  pathname.startsWith(item.href));
               return (
                 <Link
                   key={item.href}

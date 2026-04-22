@@ -20,10 +20,36 @@ model User {
   // the user hasn't enabled the integration. Per-user (not per-household) so
   // we know which spouse triggered the transaction.
   shortcutToken   String?       @unique
+  // View preference. `true` = sees the full app (dashboard, insights,
+  // categories, upcoming, settings-admin). `false` = focused mode: just the
+  // This Week landing page + transactions. Default false; owner flipped to
+  // true on registration. Either user can toggle in settings.
+  showFullApp     Boolean       @default(false)
 
   memberships     HouseholdMember[]
   otpCodes        OtpCode[]
   sentInvites     HouseholdInvite[] @relation("SentInvites")
+  pushSubscriptions PushSubscription[]
+}
+
+/**
+ * Web Push subscription — one row per device per user. Created when a user
+ * grants notification permission in the PWA; the browser returns a
+ * subscription object containing the endpoint and keys, which we store and
+ * later use to send notifications via the web-push library.
+ */
+model PushSubscription {
+  id         String   @id @default(cuid())
+  userId     String
+  endpoint   String   @unique
+  p256dh     String
+  auth       String
+  userAgent  String?
+  createdAt  DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
 }
 
 model Household {

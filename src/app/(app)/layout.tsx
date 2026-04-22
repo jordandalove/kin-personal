@@ -1,16 +1,28 @@
 import Link from "next/link";
 import { cookies } from "next/headers";
+import {
+  LayoutDashboard,
+  Home,
+  Receipt,
+  CalendarClock,
+  Target,
+  type LucideIcon,
+} from "lucide-react";
 import { auth, signOut } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
 import { KinLogo } from "@/components/kin-logo";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { DemoModeButton } from "@/components/demo-mode-button";
 import { DemoBanner } from "@/components/demo-banner";
 import { MobileNav } from "@/components/mobile-nav";
-import { MobileTabBar } from "@/components/mobile-tab-bar";
+import { MobileTabBar, type MobileTab } from "@/components/mobile-tab-bar";
+import { ServiceWorkerRegistrar } from "@/components/service-worker-registrar";
 import { getTheme } from "@/lib/theme";
 import { isDemoEmail } from "@/lib/demo";
 
-const NAV = [
+type NavItem = { href: string; label: string };
+
+const FULL_NAV: NavItem[] = [
   { href: "/dashboard", label: "Dashboard" },
   { href: "/transactions", label: "Transactions" },
   { href: "/upcoming", label: "Upcoming" },
@@ -18,6 +30,26 @@ const NAV = [
   { href: "/categories", label: "Categories" },
   { href: "/insights", label: "Insights" },
   { href: "/settings", label: "Settings" },
+];
+
+const FOCUSED_NAV: NavItem[] = [
+  { href: "/this-week", label: "This Week" },
+  { href: "/transactions", label: "Transactions" },
+  { href: "/budgets", label: "Budgets" },
+  { href: "/settings", label: "Settings" },
+];
+
+const FULL_TABS: MobileTab[] = [
+  { href: "/dashboard", label: "Home", Icon: LayoutDashboard },
+  { href: "/transactions", label: "Activity", Icon: Receipt },
+  { href: "/upcoming", label: "Upcoming", Icon: CalendarClock },
+  { href: "/budgets", label: "Budgets", Icon: Target },
+];
+
+const FOCUSED_TABS: MobileTab[] = [
+  { href: "/this-week", label: "This Week", Icon: Home },
+  { href: "/transactions", label: "Activity", Icon: Receipt },
+  { href: "/budgets", label: "Budgets", Icon: Target },
 ];
 
 async function signOutAction() {
@@ -77,6 +109,21 @@ export default async function AppLayout({
   const isDemo = isDemoEmail(session?.user?.email);
   const hasRealSession = !!cookieStore.get("kin-return-session")?.value;
 
+  // Resolve the user's view preference. Fall back to full view if we can't
+  // load the user record for any reason (shouldn't happen post-registration).
+  let showFullApp = true;
+  if (session?.user?.id) {
+    const user = await prisma.user.findUnique({
+      where: { id: session.user.id },
+      select: { showFullApp: true },
+    });
+    if (user) showFullApp = user.showFullApp;
+  }
+
+  const nav = showFullApp ? FULL_NAV : FOCUSED_NAV;
+  const tabs = showFullApp ? FULL_TABS : FOCUSED_TABS;
+  const homeHref = showFullApp ? "/dashboard" : "/this-week";
+
   const footer = (
     <NavFooter email={session?.user?.email} theme={theme} isDemo={isDemo} />
   );
@@ -84,10 +131,10 @@ export default async function AppLayout({
   return (
     <div className="flex min-h-screen flex-col lg:h-screen lg:overflow-hidden">
       {isDemo && <DemoBanner hasRealSession={hasRealSession} />}
-      <MobileNav items={NAV} footer={footer} />
+      <MobileNav items={nav} footer={footer} homeHref={homeHref} />
       <div className="flex flex-1 lg:overflow-hidden">
         <aside className="hidden w-64 shrink-0 flex-col border-r border-foreground/10 bg-surface/60 p-5 backdrop-blur lg:flex lg:overflow-y-auto">
-          <Link href="/dashboard" className="mb-8 flex items-center gap-2 px-1">
+          <Link href={homeHref} className="mb-8 flex items-center gap-2 px-1">
             <KinLogo variant="icon" size={32} />
             <span className="font-display text-2xl font-medium tracking-tight text-foreground">
               Kin
@@ -95,7 +142,7 @@ export default async function AppLayout({
           </Link>
 
           <nav className="space-y-1">
-            {NAV.map((item) => (
+            {nav.map((item) => (
               <Link
                 key={item.href}
                 href={item.href}
@@ -115,7 +162,8 @@ export default async function AppLayout({
           {children}
         </main>
       </div>
-      <MobileTabBar />
+      <MobileTabBar tabs={tabs} />
+      <ServiceWorkerRegistrar />
     </div>
   );
 }

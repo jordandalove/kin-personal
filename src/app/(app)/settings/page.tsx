@@ -4,6 +4,8 @@ import { requireHousehold } from "@/lib/session";
 import { getHouseholdSettings } from "@/lib/user-settings";
 import { prisma } from "@/lib/prisma";
 import { SettingsForm } from "@/components/settings-form";
+import { ViewModeToggle } from "@/components/view-mode-toggle";
+import { PushPermissionCard } from "@/components/push-permission-card";
 
 export default async function SettingsPage() {
   const { householdId, userId } = await requireHousehold();
@@ -11,7 +13,7 @@ export default async function SettingsPage() {
     getHouseholdSettings(householdId),
     prisma.user.findUnique({
       where: { id: userId },
-      select: { otpEnabled: true },
+      select: { otpEnabled: true, showFullApp: true },
     }),
   ]);
   const settings = {
@@ -105,6 +107,20 @@ export default async function SettingsPage() {
           <ChevronRight size={18} className="text-foreground/30" aria-hidden />
         </Link>
       </div>
+
+      <section>
+        <h2 className="font-display mb-3 text-lg font-semibold text-foreground">
+          Your view
+        </h2>
+        <ViewModeToggle initialValue={user?.showFullApp ?? true} />
+      </section>
+
+      <section>
+        <h2 className="font-display mb-3 text-lg font-semibold text-foreground">
+          Notifications
+        </h2>
+        <PushPermissionCard />
+      </section>
 
       <section className="rounded-3xl border border-foreground/10 bg-surface/80 p-6 backdrop-blur">
         <SettingsForm initial={settings} />

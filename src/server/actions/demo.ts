@@ -55,7 +55,7 @@ export async function enterDemoAction() {
 
   const household = await prisma.$transaction(async (tx) => {
     const user = await tx.user.create({
-      data: { email, name: "Demo", passwordHash },
+      data: { email, name: "Demo", passwordHash, showFullApp: true },
     });
     const h = await tx.household.create({
       data: {

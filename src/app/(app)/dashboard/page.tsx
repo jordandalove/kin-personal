@@ -1,5 +1,7 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { requireHousehold } from "@/lib/session";
+import { prisma } from "@/lib/prisma";
 import { parseRange } from "@/lib/range";
 import { getHouseholdSettings } from "@/lib/user-settings";
 import { formatCurrency, formatDay } from "@/lib/money";
@@ -16,7 +18,12 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ range?: string; value?: string }>;
 }) {
-  const { householdId } = await requireHousehold();
+  const { householdId, userId } = await requireHousehold();
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { showFullApp: true },
+  });
+  if (user?.showFullApp === false) redirect("/this-week");
   const [sp, settings] = await Promise.all([searchParams, getHouseholdSettings(householdId)]);
   const range = parseRange(sp, settings.weekStartDay);
   const data = await getDashboardData(

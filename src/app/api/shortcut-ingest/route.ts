@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { evaluateRules } from "@/lib/rules";
 import { startOfMonth } from "@/lib/month";
 import { startOfWeek } from "@/lib/range";
+import { sendPushToHousehold } from "@/lib/push";
 
 /**
  * iOS Shortcut → transaction ingest.
@@ -197,6 +198,31 @@ export async function POST(req: Request) {
       )} over ${remainingBudgetLabel} in ${category.name}.`;
     }
   }
+
+  // Fan out a Web Push to other household members (not the sender — their
+  // phone already shows a native iOS notification from the Shortcut itself).
+  const pushTitle = `${user.name ?? "Someone"} spent ${formatMoney(amount)}`;
+  const pushBody =
+    remainingBudget !== null && remainingBudgetLabel
+      ? `at ${merchantLabel} · ${
+          remainingBudget >= 0
+            ? `${formatMoney(remainingBudget)} left ${remainingBudgetLabel} in ${category.name}`
+            : `${formatMoney(Math.abs(remainingBudget))} over ${remainingBudgetLabel} in ${category.name}`
+        }`
+      : `at ${merchantLabel} → ${category.name}`;
+
+  sendPushToHousehold(
+    householdId,
+    {
+      title: pushTitle,
+      body: pushBody,
+      url: "/this-week",
+      tag: `tx-${tx.id}`,
+    },
+    { excludeUserId: user.id }
+  ).catch(() => {
+    // Best-effort — never block the response on push failure.
+  });
 
   return NextResponse.json({
     ok: true,

@@ -2,24 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  LayoutDashboard,
-  Receipt,
-  CalendarClock,
-  Target,
-  type LucideIcon,
-} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 
-type Tab = { href: string; label: string; Icon: LucideIcon };
+export type MobileTab = { href: string; label: string; Icon: LucideIcon };
 
-const TABS: Tab[] = [
-  { href: "/dashboard", label: "Home", Icon: LayoutDashboard },
-  { href: "/transactions", label: "Activity", Icon: Receipt },
-  { href: "/upcoming", label: "Upcoming", Icon: CalendarClock },
-  { href: "/budgets", label: "Budgets", Icon: Target },
-];
-
-export function MobileTabBar() {
+export function MobileTabBar({ tabs }: { tabs: MobileTab[] }) {
   const pathname = usePathname();
 
   return (
@@ -29,10 +16,12 @@ export function MobileTabBar() {
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
     >
       <ul className="flex items-stretch justify-around">
-        {TABS.map(({ href, label, Icon }) => {
+        {tabs.map(({ href, label, Icon }) => {
           const active =
             pathname === href ||
-            (href !== "/dashboard" && pathname.startsWith(href));
+            (href !== "/dashboard" &&
+              href !== "/this-week" &&
+              pathname.startsWith(href));
           return (
             <li key={href} className="flex-1">
               <Link

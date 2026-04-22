@@ -86,3 +86,14 @@ export async function analyzeSettingsAction() {
   const { householdId } = await requireHousehold();
   return await analyzePayHistory(householdId);
 }
+
+/** Toggle the current user's view mode. Called from /settings. */
+export async function toggleViewModeAction(showFullApp: boolean) {
+  const { userId } = await requireHousehold();
+  await prisma.user.update({
+    where: { id: userId },
+    data: { showFullApp },
+  });
+  revalidatePath("/settings");
+  revalidatePath("/", "layout");
+}

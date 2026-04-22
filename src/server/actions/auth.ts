@@ -59,7 +59,10 @@ export async function registerAction(
       return { error: "That invite is invalid or expired." };
     }
     await prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({ data: { email, name, passwordHash } });
+      // Invited members default to focused view (just This Week + transactions).
+      const user = await tx.user.create({
+        data: { email, name, passwordHash, showFullApp: false },
+      });
       await tx.householdMember.create({
         data: {
           userId: user.id,
@@ -74,7 +77,10 @@ export async function registerAction(
     });
   } else {
     await prisma.$transaction(async (tx) => {
-      const user = await tx.user.create({ data: { email, name, passwordHash } });
+      // Owners see the full app by default (dashboard, insights, etc.).
+      const user = await tx.user.create({
+        data: { email, name, passwordHash, showFullApp: true },
+      });
       const household = await tx.household.create({
         data: {
           name: name ? `${name}'s Household` : "My Household",
