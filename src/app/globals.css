@@ -1,0 +1,207 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Kin palette — constants, do not flip */
+  --color-terracotta: #c85a3c;
+  --color-clay: #e8a07a;
+  --color-sage: #8ba583;
+  --color-moss: #556b48;
+  --color-butter: #f5e6c8;
+  --color-cream: #fbf4e8;
+  --color-warm: #f7ebd9;
+  --color-ink: #2a1f18;
+
+  /* Semantic tokens — theme-aware (light defaults below, dark overrides further down) */
+  --color-background: #fbf4e8; /* page bg (cream) */
+  --color-surface: #ffffff; /* cards, sidebar */
+  --color-foreground: #2a1f18; /* text (ink) */
+  --color-input: #faf0dc; /* form field bg */
+  --color-hover: #f5e6c8; /* row hover highlight (butter) */
+  --color-border: rgba(42, 31, 24, 0.12);
+
+  /* Typography */
+  --font-sans: var(--font-nunito);
+  --font-display: var(--font-fraunces);
+}
+
+html {
+  color-scheme: light;
+}
+
+html.dark {
+  color-scheme: dark;
+  --color-background: #13100c;
+  --color-surface: #1f1812;
+  --color-foreground: #f5e6c8;
+  --color-input: #241e16;
+  --color-hover: #2a1f18;
+  --color-border: rgba(245, 230, 200, 0.12);
+}
+
+@utility bg-chevron {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%232a1f18'><path fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.06l3.71-3.83a.75.75 0 011.08 1.04l-4.25 4.39a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z' clip-rule='evenodd'/></svg>");
+}
+
+html.dark .bg-chevron {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20' fill='%23f5e6c8'><path fill-rule='evenodd' d='M5.23 7.21a.75.75 0 011.06.02L10 11.06l3.71-3.83a.75.75 0 011.08 1.04l-4.25 4.39a.75.75 0 01-1.08 0L5.21 8.27a.75.75 0 01.02-1.06z' clip-rule='evenodd'/></svg>");
+}
+
+body {
+  background: var(--color-background);
+  color: var(--color-foreground);
+  font-family: var(--font-sans);
+  background-image:
+    radial-gradient(ellipse 800px 500px at 20% 10%, rgba(245, 230, 200, 0.6), transparent),
+    radial-gradient(ellipse 600px 400px at 80% 80%, rgba(232, 160, 122, 0.15), transparent);
+  background-attachment: fixed;
+  transition:
+    background-color 200ms ease,
+    color 200ms ease;
+}
+
+html.dark body {
+  background-image:
+    radial-gradient(ellipse 900px 500px at 20% 10%, rgba(200, 90, 60, 0.12), transparent),
+    radial-gradient(ellipse 600px 400px at 80% 80%, rgba(139, 165, 131, 0.08), transparent);
+}
+
+/* ============================================================
+   Legal prose — readable typography for /privacy and /terms
+   ============================================================ */
+.legal-prose h1 {
+  font-family: var(--font-display);
+  font-size: 2.25rem;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--color-foreground);
+  margin-bottom: 0.5rem;
+}
+.legal-prose .legal-meta {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: rgb(from var(--color-foreground) r g b / 0.5);
+  margin-bottom: 2.5rem;
+}
+.legal-prose h2 {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+  margin-top: 2.5rem;
+  margin-bottom: 0.75rem;
+  color: var(--color-foreground);
+}
+.legal-prose h3 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+  color: var(--color-foreground);
+}
+.legal-prose p,
+.legal-prose ul,
+.legal-prose ol {
+  font-size: 0.9375rem;
+  line-height: 1.65;
+  color: rgb(from var(--color-foreground) r g b / 0.8);
+  margin-bottom: 1rem;
+}
+.legal-prose ul,
+.legal-prose ol {
+  padding-left: 1.5rem;
+}
+.legal-prose ul { list-style: disc; }
+.legal-prose ol { list-style: decimal; }
+.legal-prose li { margin-bottom: 0.375rem; }
+.legal-prose a {
+  color: var(--color-terracotta);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.legal-prose strong {
+  font-weight: 600;
+  color: var(--color-foreground);
+}
+.legal-prose code {
+  font-family: monospace;
+  font-size: 0.875em;
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.375rem;
+  background: rgb(from var(--color-foreground) r g b / 0.08);
+}
+.legal-prose hr {
+  border: 0;
+  border-top: 1px solid rgb(from var(--color-foreground) r g b / 0.1);
+  margin: 2.5rem 0;
+}
+
+/* ============================================================
+   Page enter — subtle fade-in + lift. Runs on every page render
+   inside (app). Auth pages use their own <div> wrapper so they
+   stay instant.
+   ============================================================ */
+@keyframes page-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+main {
+  animation: page-enter 220ms cubic-bezier(0.2, 0, 0.2, 1);
+}
+
+/* Re-enable scroll anchoring for long lists; animation can disable it. */
+main > * {
+  overflow-anchor: auto;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  main {
+    animation: none;
+  }
+}
+
+/* ============================================================
+   Theme toggle — View Transitions reveal
+   Circular clip-path expanding from the click point. Kevin
+   Powell-style smooth theme swap.
+   ============================================================ */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 2;
+  animation: kin-reveal 520ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes kin-reveal {
+  from {
+    clip-path: circle(0 at var(--reveal-x, 50%) var(--reveal-y, 50%));
+  }
+  to {
+    clip-path: circle(
+      var(--reveal-r, 150vmax) at var(--reveal-x, 50%) var(--reveal-y, 50%)
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(root),
+  ::view-transition-old(root) {
+    animation: none;
+  }
+}

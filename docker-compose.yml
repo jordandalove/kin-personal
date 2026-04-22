@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kin-personal-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: kin
+      POSTGRES_PASSWORD: kin
+      POSTGRES_DB: kin
+    ports:
+      - "5434:5432"
+    volumes:
+      - kin-personal-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kin -d kin"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  kin-personal-pgdata:

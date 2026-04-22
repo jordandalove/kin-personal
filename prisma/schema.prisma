@@ -1,0 +1,219 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl      = env("DIRECT_DATABASE_URL")
+}
+
+model User {
+  id              String        @id @default(cuid())
+  email           String        @unique
+  passwordHash    String
+  name            String?
+  createdAt       DateTime      @default(now())
+  // Budget cycle preferences
+  weekStartDay    Int           @default(1) // 0=Sun ... 6=Sat
+  cycleKind       CycleKind     @default(MONTHLY)
+  cycleAnchorDate DateTime?
+  // Savings goal
+  monthlySavingsTarget Decimal? @db.Decimal(12, 2)
+  // Two-factor
+  otpEnabled      Boolean       @default(false)
+  // Email-inbound parsing — token used to construct the user's unique forward address
+  inboundEmailToken String?  @unique
+  categories      Category[]
+  transactions    Transaction[]
+  budgets         Budget[]
+  scheduled       Scheduled[]
+  otpCodes        OtpCode[]
+  linkedAccounts  LinkedAccount[]
+  emailParseAttempts EmailParseAttempt[]
+  rules           TransactionRule[]
+}
+
+model Category {
+  id           String        @id @default(cuid())
+  userId       String
+  name         String
+  icon         String?
+  color        String?
+  isIncome     Boolean       @default(false)
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+  budgets      Budget[]
+  scheduled    Scheduled[]
+  rules        TransactionRule[]
+
+  @@unique([userId, name])
+  @@index([userId])
+}
+
+model Transaction {
+  id          String   @id @default(cuid())
+  userId      String
+  categoryId  String
+  amount      Decimal  @db.Decimal(12, 2)
+  type        TxType
+  date        DateTime
+  description String?
+  createdAt   DateTime @default(now())
+  // Source tracking
+  source      TxSource @default(MANUAL)
+  pending     Boolean  @default(false)
+  // Plaid linkage (null for manual/email)
+  plaidTransactionId String?       @unique
+  linkedAccountId    String?
+  // Merchant / display name from source
+  merchantName       String?
+
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category        Category       @relation(fields: [categoryId], references: [id])
+  linkedAccount   LinkedAccount? @relation(fields: [linkedAccountId], references: [id], onDelete: SetNull)
+
+  @@index([userId, date])
+  @@index([linkedAccountId])
+}
+
+model Budget {
+  id         String      @id @default(cuid())
+  userId     String
+  categoryId String
+  amount     Decimal     @db.Decimal(12, 2)
+  // `month` is the period-start date: first-of-month for MONTHLY budgets,
+  // week-start for WEEKLY budgets. Name kept from the original monthly-only
+  // model for migration ease.
+  month      DateTime
+  scope      BudgetScope @default(MONTHLY)
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category   Category    @relation(fields: [categoryId], references: [id])
+
+  @@unique([userId, categoryId, month, scope])
+  @@index([userId, month, scope])
+}
+
+model Scheduled {
+  id          String   @id @default(cuid())
+  userId      String
+  categoryId  String
+  amount      Decimal  @db.Decimal(12, 2)
+  type        TxType
+  dueDate     DateTime
+  description String?
+  createdAt   DateTime @default(now())
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category    Category @relation(fields: [categoryId], references: [id])
+
+  @@index([userId, dueDate])
+}
+
+model LinkedAccount {
+  id                  String   @id @default(cuid())
+  userId              String
+  // Plaid item identifier — one institution connection per item
+  plaidItemId         String   @unique
+  // Encrypted access token (AES-GCM, key from env). Never expose to client.
+  accessTokenCipher   String
+  institutionId       String?
+  institutionName     String?
+  // JSON array of { account_id, name, mask, type, subtype }
+  accounts            Json
+  // Cursor for /transactions/sync — null on first sync
+  syncCursor          String?
+  lastSyncedAt        DateTime?
+  createdAt           DateTime @default(now())
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@index([userId])
+}
+
+model EmailParseAttempt {
+  id          String   @id @default(cuid())
+  userId      String
+  fromAddress String?
+  subject     String?
+  rawBody     String   @db.Text
+  parsedAmount Decimal? @db.Decimal(12, 2)
+  parsedMerchant String?
+  parsedDate  DateTime?
+  status      EmailParseStatus @default(PENDING)
+  // If we successfully created a transaction, link it
+  transactionId String?
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+}
+
+enum TxSource {
+  MANUAL
+  PLAID
+  EMAIL
+}
+
+enum EmailParseStatus {
+  PENDING
+  PARSED
+  FAILED
+  IGNORED
+}
+
+model TransactionRule {
+  id              String   @id @default(cuid())
+  userId          String
+  name            String?  // optional human label e.g. "Coffee shops"
+  // Match conditions — all specified conditions must hold (AND).
+  matchDescription String?  // case-insensitive substring (description OR merchantName)
+  matchMinAmount  Decimal? @db.Decimal(12, 2)
+  matchMaxAmount  Decimal? @db.Decimal(12, 2)
+  matchType       TxType?  // optional INCOME/EXPENSE filter
+  // Actions
+  setCategoryId   String?  // recategorize
+  setDescription  String?  // rename
+  // Metadata
+  enabled         Boolean  @default(true)
+  priority        Int      @default(0) // higher runs first; ties broken by createdAt asc
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category? @relation(fields: [setCategoryId], references: [id], onDelete: SetNull)
+
+  @@index([userId, enabled, priority])
+}
+
+enum TxType {
+  INCOME
+  EXPENSE
+}
+
+model OtpCode {
+  id           String   @id @default(cuid())
+  userId       String
+  codeHash     String
+  sessionToken String   @unique
+  expiresAt    DateTime
+  usedAt       DateTime?
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+enum CycleKind {
+  WEEKLY
+  BIWEEKLY
+  SEMIMONTHLY
+  MONTHLY
+}
+
+enum BudgetScope {
+  MONTHLY
+  WEEKLY
+}
