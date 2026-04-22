@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { requireHousehold } from "@/lib/session";
 import { updateTransactionAction } from "@/server/actions/transactions";
 import { TransactionForm } from "@/components/transaction-form";
+import { DeleteTransactionButton } from "@/components/delete-transaction-button";
 
 export default async function EditTransactionPage({
   params,
@@ -60,6 +61,10 @@ export default async function EditTransactionPage({
             description: tx.description ?? "",
           }}
         />
+      </section>
+
+      <section className="flex justify-end">
+        <DeleteTransactionButton id={id} />
       </section>
     </div>
   );

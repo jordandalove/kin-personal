@@ -6,6 +6,7 @@ import { getBudgetsWithActuals } from "@/server/queries/budgets";
 import { RangeSwitcher } from "@/components/range-switcher";
 import { BudgetRow } from "@/components/budget-row";
 import { SuggestBudgetsButton } from "@/components/suggest-budgets-button";
+import { CopyLastWeekButton } from "@/components/copy-last-week-button";
 
 export default async function BudgetsPage({
   searchParams,
@@ -232,8 +233,10 @@ export default async function BudgetsPage({
           <h2 className="font-display text-xl font-semibold text-foreground">
             By category ({scope === "WEEKLY" ? "weekly" : "monthly"})
           </h2>
-          {scope === "MONTHLY" && (
+          {scope === "MONTHLY" ? (
             <SuggestBudgetsButton month={range.start} />
+          ) : (
+            <CopyLastWeekButton weekStart={range.start.toISOString()} />
           )}
         </div>
         <ul className="space-y-3">

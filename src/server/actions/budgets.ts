@@ -8,6 +8,8 @@ import { startOfMonth, parseMonth, prevMonth } from "@/lib/month";
 import { startOfWeek } from "@/lib/range";
 import { getHouseholdSettings } from "@/lib/user-settings";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 const upsertSchema = z.object({
   categoryId: z.string().min(1),
   periodStart: z.coerce.date(),
@@ -194,4 +196,73 @@ export async function suggestBudgetsAction(
   }
 
   return { applied: ops.length, message: baseMsg + detail };
+}
+
+export type CopyWeekState =
+  | { error?: string; copied?: number; message?: string }
+  | undefined;
+
+/**
+ * Copy last week's WEEKLY budgets into the target week. Skips categories
+ * that already have a budget for the target week, so it's safe to run
+ * mid-week after you've started tweaking amounts.
+ */
+export async function copyPreviousWeekBudgetsAction(
+  _prev: CopyWeekState,
+  formData: FormData
+): Promise<CopyWeekState> {
+  const { householdId } = await requireHousehold();
+  const target = new Date(String(formData.get("weekStart")));
+  if (isNaN(target.getTime())) return { error: "Invalid week" };
+
+  const previousWeekStart = new Date(target.getTime() - 7 * DAY_MS);
+
+  const [prevBudgets, currentBudgets] = await Promise.all([
+    prisma.budget.findMany({
+      where: { householdId, scope: "WEEKLY", month: previousWeekStart },
+    }),
+    prisma.budget.findMany({
+      where: { householdId, scope: "WEEKLY", month: target },
+      select: { categoryId: true },
+    }),
+  ]);
+
+  if (prevBudgets.length === 0) {
+    return {
+      error:
+        "No weekly budgets set for last week. Set some amounts for this week first, then copy-forward next week.",
+    };
+  }
+
+  const alreadySet = new Set(currentBudgets.map((b) => b.categoryId));
+  const ops = prevBudgets
+    .filter((b) => !alreadySet.has(b.categoryId))
+    .map((b) =>
+      prisma.budget.create({
+        data: {
+          householdId,
+          categoryId: b.categoryId,
+          amount: b.amount,
+          month: target,
+          scope: "WEEKLY",
+        },
+      })
+    );
+
+  if (ops.length === 0) {
+    return {
+      copied: 0,
+      message: "Already up to date — every category from last week is already set.",
+    };
+  }
+
+  await prisma.$transaction(ops);
+
+  revalidatePath("/budgets");
+  revalidatePath("/dashboard");
+
+  return {
+    copied: ops.length,
+    message: `Copied ${ops.length} budget${ops.length === 1 ? "" : "s"} from last week.`,
+  };
 }
