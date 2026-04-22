@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110" width="110" height="110">
+  <title>Kin App Icon (Night)</title>
+  <rect width="110" height="110" rx="26" fill="#2A1F18"/>
+  <g transform="translate(55, 55)">
+    <circle cx="0" cy="0" r="36" fill="none" stroke="#F5E6C8" stroke-width="2.5"/>
+    <circle cx="-12" cy="-7" r="11" fill="#E8A07A"/>
+    <circle cx="9" cy="-9" r="9.5" fill="#8BA583"/>
+    <circle cx="0" cy="8" r="8.5" fill="#F5E6C8"/>
+  </g>
+</svg>

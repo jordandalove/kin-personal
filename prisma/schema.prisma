@@ -16,6 +16,10 @@ model User {
   createdAt       DateTime      @default(now())
   // Two-factor
   otpEnabled      Boolean       @default(false)
+  // Token used by iOS Shortcut (Bearer auth on /api/shortcut-ingest). Null if
+  // the user hasn't enabled the integration. Per-user (not per-household) so
+  // we know which spouse triggered the transaction.
+  shortcutToken   String?       @unique
 
   memberships     HouseholdMember[]
   otpCodes        OtpCode[]

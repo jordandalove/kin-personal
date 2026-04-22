@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 110" width="260" height="110">
+  <title>Kin Monochrome Logo (Cream on Ink)</title>
+  <rect width="260" height="110" fill="#2A1F18"/>
+  <g transform="translate(15, 25)">
+    <circle cx="32" cy="32" r="30" fill="none" stroke="#FBF4E8" stroke-width="1.8"/>
+    <circle cx="22" cy="26" r="9" fill="#FBF4E8"/>
+    <circle cx="40" cy="24" r="8" fill="#FBF4E8" opacity="0.65"/>
+    <circle cx="32" cy="40" r="7" fill="#FBF4E8" opacity="0.35"/>
+  </g>
+  <text x="100" y="78" font-family="Fraunces, Georgia, serif" font-size="64" font-weight="500" fill="#FBF4E8" letter-spacing="-2.5">Kin</text>
+</svg>

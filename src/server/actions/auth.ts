@@ -15,6 +15,7 @@ import {
   OTP_TTL_SECONDS,
 } from "@/lib/otp";
 import { sendEmail } from "@/lib/email";
+import { otpEmail } from "@/lib/email-templates";
 
 const registerSchema = z.object({
   email: z.string().email("Invalid email"),
@@ -155,10 +156,6 @@ async function issueOtpChallenge(userId: string, email: string) {
     maxAge: OTP_TTL_SECONDS,
   });
 
-  await sendEmail({
-    to: email,
-    subject: "Your Kin sign-in code",
-    text: `Your Kin sign-in code is ${code}. It expires in 10 minutes. If you didn't try to sign in, you can ignore this email.`,
-    html: `<p>Your Kin sign-in code is:</p><p style="font-size:28px;letter-spacing:4px;font-family:monospace;"><strong>${code}</strong></p><p>It expires in 10 minutes. If you didn't try to sign in, you can ignore this email.</p>`,
-  });
+  const { subject, html, text } = otpEmail(code);
+  await sendEmail({ to: email, subject, text, html });
 }

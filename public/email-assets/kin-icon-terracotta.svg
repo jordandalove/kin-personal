@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110" width="110" height="110">
+  <title>Kin App Icon (Terracotta)</title>
+  <rect width="110" height="110" rx="26" fill="#C85A3C"/>
+  <g transform="translate(55, 55)">
+    <circle cx="0" cy="0" r="36" fill="none" stroke="#FBF4E8" stroke-width="2.5"/>
+    <circle cx="-12" cy="-7" r="11" fill="#F5E6C8"/>
+    <circle cx="9" cy="-9" r="9.5" fill="#E8A07A"/>
+    <circle cx="0" cy="8" r="8.5" fill="#FBF4E8"/>
+  </g>
+</svg>

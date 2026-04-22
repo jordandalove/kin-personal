@@ -8,6 +8,7 @@ import { requireHousehold } from "@/lib/session";
 import { signIn } from "@/lib/auth";
 import { generateInviteToken, INVITE_TTL_DAYS, lookupInvite } from "@/lib/invites";
 import { sendEmail } from "@/lib/email";
+import { inviteEmail } from "@/lib/email-templates";
 
 const renameSchema = z.object({
   name: z.string().trim().min(1, "Name can't be empty").max(80),
@@ -97,12 +98,13 @@ export async function inviteMemberAction(
   const inviterName = me?.name ?? me?.email ?? "Someone";
 
   try {
-    await sendEmail({
-      to: email,
-      subject: `${inviterName} invited you to ${household?.name ?? "their household"} on Kin`,
-      text: `${inviterName} invited you to join "${household?.name}" on Kin — a shared family budgeting app.\n\nAccept the invite: ${inviteUrl}\n\nThis link expires in ${INVITE_TTL_DAYS} days.`,
-      html: `<p><strong>${inviterName}</strong> invited you to join <strong>${household?.name}</strong> on Kin — a shared family budgeting app.</p><p><a href="${inviteUrl}" style="display:inline-block;padding:10px 16px;background:#c85a3c;color:#fbf4e8;text-decoration:none;border-radius:10px;font-weight:600;">Accept invite</a></p><p style="color:#666;font-size:12px;">Or copy this link: ${inviteUrl}<br/>This link expires in ${INVITE_TTL_DAYS} days.</p>`,
+    const { subject, html, text } = inviteEmail({
+      inviterName,
+      householdName: household?.name ?? "their household",
+      inviteUrl,
+      expiresInDays: INVITE_TTL_DAYS,
     });
+    await sendEmail({ to: email, subject, text, html });
   } catch {
     // Still return the URL so the owner can hand it off manually if SMTP fails.
   }
