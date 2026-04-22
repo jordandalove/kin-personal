@@ -38,7 +38,7 @@ export type DashboardData = {
 };
 
 export async function getDashboardData(
-  userId: string,
+  householdId: string,
   range: Range,
   weekStartDay: number = 1
 ): Promise<DashboardData> {
@@ -62,27 +62,27 @@ export async function getDashboardData(
   const [income, expenses, byCategoryRaw, recent, budgets] = await Promise.all(
     [
       prisma.transaction.aggregate({
-        where: { userId, type: "INCOME", date: { gte, lt } },
+        where: { householdId, type: "INCOME", date: { gte, lt } },
         _sum: { amount: true },
       }),
       prisma.transaction.aggregate({
-        where: { userId, type: "EXPENSE", date: { gte, lt } },
+        where: { householdId, type: "EXPENSE", date: { gte, lt } },
         _sum: { amount: true },
       }),
       prisma.transaction.groupBy({
         by: ["categoryId"],
-        where: { userId, type: "EXPENSE", date: { gte, lt } },
+        where: { householdId, type: "EXPENSE", date: { gte, lt } },
         _sum: { amount: true },
       }),
       prisma.transaction.findMany({
-        where: { userId, date: { gte, lt } },
+        where: { householdId, date: { gte, lt } },
         include: { category: true },
         orderBy: { date: "desc" },
         take: 5,
       }),
       budgetScope && budgetPeriodStart
         ? prisma.budget.findMany({
-            where: { userId, month: budgetPeriodStart, scope: budgetScope },
+            where: { householdId, month: budgetPeriodStart, scope: budgetScope },
             include: { category: true },
           })
         : Promise.resolve(

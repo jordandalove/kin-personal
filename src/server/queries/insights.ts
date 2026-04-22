@@ -120,7 +120,7 @@ function buildBuckets(range: Range, weekStartDay: number): { start: Date; end: D
 }
 
 export async function getInsightsData(
-  userId: string,
+  householdId: string,
   range: Range,
   weekStartDay: number = 1
 ): Promise<InsightsData> {
@@ -132,15 +132,15 @@ export async function getInsightsData(
 
   const [allTxs, priorTxs, categories] = await Promise.all([
     prisma.transaction.findMany({
-      where: { userId, date: { gte: rangeStart, lt: rangeEnd } },
+      where: { householdId, date: { gte: rangeStart, lt: rangeEnd } },
       include: { category: true },
       orderBy: { date: "asc" },
     }),
     prisma.transaction.findMany({
-      where: { userId, date: { gte: priorStart, lt: priorEnd } },
+      where: { householdId, date: { gte: priorStart, lt: priorEnd } },
       select: { categoryId: true, type: true, amount: true },
     }),
-    prisma.category.findMany({ where: { userId } }),
+    prisma.category.findMany({ where: { householdId } }),
   ]);
 
   // ---- Totals ----

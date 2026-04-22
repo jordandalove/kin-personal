@@ -40,12 +40,12 @@ export type CategoryDetail = {
 const HISTORY_MONTHS = 6;
 
 export async function getCategoryDetail(
-  userId: string,
+  householdId: string,
   categoryId: string,
   month: Date
 ): Promise<CategoryDetail | null> {
   const category = await prisma.category.findFirst({
-    where: { id: categoryId, userId },
+    where: { id: categoryId, householdId },
     include: { _count: { select: { transactions: true } } },
   });
   if (!category) return null;
@@ -64,7 +64,7 @@ export async function getCategoryDetail(
   const [txs, budget] = await Promise.all([
     prisma.transaction.findMany({
       where: {
-        userId,
+        householdId,
         categoryId,
         date: { gte: historyStart, lt: monthEnd },
       },
@@ -72,7 +72,7 @@ export async function getCategoryDetail(
     }),
     prisma.budget.findFirst({
       where: {
-        userId,
+        householdId,
         categoryId,
         month: monthStart,
         scope: "MONTHLY",

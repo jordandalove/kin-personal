@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { parseRange, toRangeParams } from "@/lib/range";
-import { getUserSettings } from "@/lib/user-settings";
+import { getHouseholdSettings } from "@/lib/user-settings";
 import { getTransactionBuckets } from "@/server/queries/transaction-buckets";
 import { TransactionList } from "@/components/transaction-list";
 import { TransactionColumns } from "@/components/transaction-columns";
@@ -15,15 +15,15 @@ export default async function TransactionsPage({
 }: {
   searchParams: Promise<{ range?: string; value?: string; view?: string }>;
 }) {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const [sp, settings] = await Promise.all([
     searchParams,
-    getUserSettings(userId),
+    getHouseholdSettings(householdId),
   ]);
   const range = parseRange(sp, settings.weekStartDay);
   const view: View = sp.view === "all" ? "all" : "columns";
 
-  const buckets = await getTransactionBuckets(userId, range);
+  const buckets = await getTransactionBuckets(householdId, range);
 
   const { range: rangeKind, value: rangeValue } = toRangeParams(range);
   const baseQuery = `range=${rangeKind}&value=${rangeValue}`;

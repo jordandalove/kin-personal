@@ -2,7 +2,7 @@ import { auth } from "@/lib/auth";
 import { NextResponse } from "next/server";
 
 /** Publicly accessible regardless of auth state. */
-const ALWAYS_PUBLIC = ["/privacy", "/terms"];
+const ALWAYS_PUBLIC = ["/privacy", "/terms", "/invite"];
 /** Public, but logged-in users get bounced to the app. */
 const AUTH_PUBLIC = ["/login", "/register"];
 

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { updateRuleAction } from "@/server/actions/rules";
 import { RuleForm } from "@/components/rule-form";
 
@@ -12,12 +12,12 @@ export default async function EditRulePage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
 
   const [rule, categories] = await Promise.all([
-    prisma.transactionRule.findFirst({ where: { id, userId } }),
+    prisma.transactionRule.findFirst({ where: { id, householdId } }),
     prisma.category.findMany({
-      where: { userId },
+      where: { householdId },
       orderBy: [{ isIncome: "asc" }, { name: "asc" }],
       select: { id: true, name: true, isIncome: true },
     }),

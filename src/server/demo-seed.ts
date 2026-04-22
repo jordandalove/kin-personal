@@ -64,8 +64,8 @@ function pick<T>(arr: T[]): T {
   return arr[Math.floor(Math.random() * arr.length)];
 }
 
-export async function seedDemoData(userId: string) {
-  const categories = await prisma.category.findMany({ where: { userId } });
+export async function seedDemoData(householdId: string) {
+  const categories = await prisma.category.findMany({ where: { householdId } });
   const byName = new Map(categories.map((c) => [c.name, c]));
 
   const now = new Date();
@@ -101,7 +101,7 @@ export async function seedDemoData(userId: string) {
         const day = randInt(1, maxDay);
         const amount = Math.round(randFloat(template.min, template.max) * 100) / 100;
         transactions.push({
-          userId,
+          householdId,
           categoryId: cat.id,
           amount,
           type: template.type,
@@ -118,7 +118,7 @@ export async function seedDemoData(userId: string) {
   for (const [name, amount] of Object.entries(BUDGET_AMOUNTS)) {
     const cat = byName.get(name);
     if (cat) {
-      budgets.push({ userId, categoryId: cat.id, month: currentMonth, amount });
+      budgets.push({ householdId, categoryId: cat.id, month: currentMonth, amount });
     }
   }
 

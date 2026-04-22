@@ -1,12 +1,23 @@
 import Link from "next/link";
-import { Building2, ChevronRight, Wand2 } from "lucide-react";
-import { requireUserId } from "@/lib/session";
-import { getUserSettings } from "@/lib/user-settings";
+import { Building2, ChevronRight, Wand2, Users } from "lucide-react";
+import { requireHousehold } from "@/lib/session";
+import { getHouseholdSettings } from "@/lib/user-settings";
+import { prisma } from "@/lib/prisma";
 import { SettingsForm } from "@/components/settings-form";
 
 export default async function SettingsPage() {
-  const userId = await requireUserId();
-  const settings = await getUserSettings(userId);
+  const { householdId, userId } = await requireHousehold();
+  const [householdSettings, user] = await Promise.all([
+    getHouseholdSettings(householdId),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { otpEnabled: true },
+    }),
+  ]);
+  const settings = {
+    ...householdSettings,
+    otpEnabled: user?.otpEnabled ?? false,
+  };
 
   return (
     <div className="mx-auto max-w-3xl space-y-8">
@@ -21,6 +32,24 @@ export default async function SettingsPage() {
       </header>
 
       <div className="space-y-3">
+        <Link
+          href="/settings/household"
+          className="flex items-center gap-3 rounded-3xl border border-foreground/10 bg-surface/80 p-5 backdrop-blur transition hover:bg-hover/40"
+        >
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-hover/60 text-foreground/70">
+            <Users size={18} aria-hidden />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-foreground">
+              Household
+            </p>
+            <p className="text-xs text-foreground/50">
+              Invite your partner · Manage members · Household name
+            </p>
+          </div>
+          <ChevronRight size={18} className="text-foreground/30" aria-hidden />
+        </Link>
+
         <Link
           href="/settings/accounts"
           className="flex items-center gap-3 rounded-3xl border border-foreground/10 bg-surface/80 p-5 backdrop-blur transition hover:bg-hover/40"

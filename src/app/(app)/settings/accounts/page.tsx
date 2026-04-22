@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ArrowLeft, RefreshCw, Building2, Mail, Sparkles } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { signOut } from "@/lib/auth";
 import { generateInboundToken, inboundAddress } from "@/lib/inbound-email";
 import { PlaidLinkButton } from "@/components/plaid-link-button";
@@ -19,40 +19,40 @@ import {
 } from "@/server/actions/inbound-email";
 
 export default async function AccountsPage() {
-  const userId = await requireUserId();
+  const { householdId, role } = await requireHousehold();
 
-  // Auto-issue an inbound email token on first visit so the address always
-  // exists and the user can copy it without an extra click.
-  let user = await prisma.user.findUnique({
-    where: { id: userId },
+  // Auto-issue an inbound email token on first visit (OWNER only) so the
+  // household always has a forwarding address.
+  let household = await prisma.household.findUnique({
+    where: { id: householdId },
     select: { inboundEmailToken: true },
   });
-  if (!user) {
-    // Session JWT references a user that no longer exists in the DB
-    // (common after a DB switch). Clear the session and start over.
+  if (!household) {
     await signOut({ redirect: false });
     redirect("/login");
   }
-  if (!user.inboundEmailToken) {
-    user = await prisma.user.update({
-      where: { id: userId },
+  if (!household.inboundEmailToken && role === "OWNER") {
+    household = await prisma.household.update({
+      where: { id: householdId },
       data: { inboundEmailToken: generateInboundToken() },
       select: { inboundEmailToken: true },
     });
   }
 
   const linkedAccounts = await prisma.linkedAccount.findMany({
-    where: { userId },
+    where: { householdId },
     orderBy: { createdAt: "desc" },
   });
 
   const recentParseAttempts = await prisma.emailParseAttempt.findMany({
-    where: { userId },
+    where: { householdId },
     orderBy: { createdAt: "desc" },
     take: 5,
   });
 
-  const inboundEmail = inboundAddress(user!.inboundEmailToken!);
+  const inboundEmail = household!.inboundEmailToken
+    ? inboundAddress(household!.inboundEmailToken)
+    : null;
 
   async function syncAll() {
     "use server";
@@ -199,32 +199,47 @@ export default async function AccountsPage() {
 
         <div className="rounded-2xl border border-foreground/10 bg-input/40 p-4">
           <p className="text-xs font-semibold uppercase tracking-wider text-foreground/50">
-            Your forwarding address
+            Household forwarding address
           </p>
-          <div className="mt-2 flex items-center gap-2">
-            <code className="flex-1 truncate rounded-lg bg-surface px-3 py-2 font-mono text-sm text-foreground">
-              {inboundEmail}
-            </code>
-            <CopyButton value={inboundEmail} />
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <form action={regenerateInboundEmailTokenAction}>
-              <SubmitButton
-                pendingChildren="Generating…"
-                className="rounded-full border border-foreground/15 bg-surface px-3 py-1 text-xs font-semibold text-foreground/70 transition hover:bg-hover/60 disabled:opacity-50"
-              >
-                Generate new address
-              </SubmitButton>
-            </form>
-            <form action={disableInboundEmailAction}>
-              <SubmitButton
-                pendingChildren="…"
-                className="rounded-full border border-foreground/15 bg-surface px-3 py-1 text-xs font-semibold text-foreground/50 transition hover:bg-terracotta/10 hover:text-terracotta disabled:opacity-50"
-              >
-                Disable
-              </SubmitButton>
-            </form>
-          </div>
+          {inboundEmail ? (
+            <>
+              <div className="mt-2 flex items-center gap-2">
+                <code className="flex-1 truncate rounded-lg bg-surface px-3 py-2 font-mono text-sm text-foreground">
+                  {inboundEmail}
+                </code>
+                <CopyButton value={inboundEmail} />
+              </div>
+              {role === "OWNER" ? (
+                <div className="mt-3 flex flex-wrap gap-2">
+                  <form action={regenerateInboundEmailTokenAction}>
+                    <SubmitButton
+                      pendingChildren="Generating…"
+                      className="rounded-full border border-foreground/15 bg-surface px-3 py-1 text-xs font-semibold text-foreground/70 transition hover:bg-hover/60 disabled:opacity-50"
+                    >
+                      Generate new address
+                    </SubmitButton>
+                  </form>
+                  <form action={disableInboundEmailAction}>
+                    <SubmitButton
+                      pendingChildren="…"
+                      className="rounded-full border border-foreground/15 bg-surface px-3 py-1 text-xs font-semibold text-foreground/50 transition hover:bg-terracotta/10 hover:text-terracotta disabled:opacity-50"
+                    >
+                      Disable
+                    </SubmitButton>
+                  </form>
+                </div>
+              ) : (
+                <p className="mt-3 text-xs text-foreground/50">
+                  Only the household owner can rotate or disable this address.
+                </p>
+              )}
+            </>
+          ) : (
+            <p className="mt-2 text-sm text-foreground/60">
+              The owner hasn&rsquo;t enabled email notifications for this
+              household yet.
+            </p>
+          )}
         </div>
 
         <details className="mt-4 rounded-2xl border border-foreground/10 bg-input/30 p-4 text-sm text-foreground/70">

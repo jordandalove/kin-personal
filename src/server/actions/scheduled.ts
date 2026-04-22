@@ -4,7 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import type { TxActionState } from "@/server/actions/transactions";
 
 const scheduledSchema = z.object({
@@ -31,20 +31,20 @@ export async function createScheduledAction(
   _prev: ScheduledActionState,
   formData: FormData
 ): Promise<ScheduledActionState> {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const parsed = parseForm(formData);
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
   const category = await prisma.category.findFirst({
-    where: { id: parsed.data.categoryId, userId },
+    where: { id: parsed.data.categoryId, householdId },
   });
   if (!category) return { error: "Category not found" };
 
   await prisma.scheduled.create({
     data: {
-      userId,
+      householdId,
       categoryId: parsed.data.categoryId,
       amount: parsed.data.amount,
       type: parsed.data.type,
@@ -62,14 +62,14 @@ export async function updateScheduledAction(
   _prev: ScheduledActionState,
   formData: FormData
 ): Promise<ScheduledActionState> {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const parsed = parseForm(formData);
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
   const existing = await prisma.scheduled.findFirst({
-    where: { id, userId },
+    where: { id, householdId },
   });
   if (!existing) return { error: "Not found" };
 
@@ -89,27 +89,24 @@ export async function updateScheduledAction(
 }
 
 export async function deleteScheduledAction(id: string) {
-  const userId = await requireUserId();
-  await prisma.scheduled.deleteMany({ where: { id, userId } });
+  const { householdId } = await requireHousehold();
+  await prisma.scheduled.deleteMany({ where: { id, householdId } });
   revalidatePath("/upcoming");
 }
 
-/**
- * "Mark paid" for a user-scheduled item: create a real Transaction with the
- * scheduled values (using today's date), then delete the scheduled row.
- */
 export async function markScheduledPaidAction(id: string) {
-  const userId = await requireUserId();
+  const { householdId, userId } = await requireHousehold();
 
   const scheduled = await prisma.scheduled.findFirst({
-    where: { id, userId },
+    where: { id, householdId },
   });
   if (!scheduled) return;
 
   await prisma.$transaction([
     prisma.transaction.create({
       data: {
-        userId,
+        householdId,
+        enteredByUserId: userId,
         categoryId: scheduled.categoryId,
         amount: scheduled.amount,
         type: scheduled.type,
@@ -125,10 +122,6 @@ export async function markScheduledPaidAction(id: string) {
   revalidatePath("/dashboard");
 }
 
-/**
- * "Mark paid" for a prediction (no Scheduled row). Creates a real Transaction
- * from the predicted values.
- */
 const predictionConfirmSchema = z.object({
   categoryId: z.string().min(1),
   amount: z.coerce.number().positive(),
@@ -137,7 +130,7 @@ const predictionConfirmSchema = z.object({
 });
 
 export async function confirmPredictionAction(formData: FormData) {
-  const userId = await requireUserId();
+  const { householdId, userId } = await requireHousehold();
   const parsed = predictionConfirmSchema.safeParse({
     categoryId: formData.get("categoryId"),
     amount: formData.get("amount"),
@@ -147,13 +140,14 @@ export async function confirmPredictionAction(formData: FormData) {
   if (!parsed.success) return;
 
   const category = await prisma.category.findFirst({
-    where: { id: parsed.data.categoryId, userId },
+    where: { id: parsed.data.categoryId, householdId },
   });
   if (!category) return;
 
   await prisma.transaction.create({
     data: {
-      userId,
+      householdId,
+      enteredByUserId: userId,
       categoryId: parsed.data.categoryId,
       amount: parsed.data.amount,
       type: parsed.data.type,

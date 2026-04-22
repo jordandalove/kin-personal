@@ -41,7 +41,7 @@ const RECURRING_COUNT = 8;
  * Also returns `all` — the raw list, for the flat view.
  */
 export async function getTransactionBuckets(
-  userId: string,
+  householdId: string,
   range: Range
 ): Promise<TransactionBuckets> {
   const rangeStart = range.start;
@@ -53,12 +53,12 @@ export async function getTransactionBuckets(
 
   const [current, prior] = await Promise.all([
     prisma.transaction.findMany({
-      where: { userId, date: { gte: rangeStart, lt: rangeEnd } },
+      where: { householdId, date: { gte: rangeStart, lt: rangeEnd } },
       include: { category: true },
       orderBy: { date: "desc" },
     }),
     prisma.transaction.findMany({
-      where: { userId, date: { gte: lookbackStart, lt: anchorMonthStart } },
+      where: { householdId, date: { gte: lookbackStart, lt: anchorMonthStart } },
       select: { categoryId: true, description: true, date: true },
     }),
   ]);

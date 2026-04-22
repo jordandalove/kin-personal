@@ -4,7 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { evaluateRules } from "@/lib/rules";
 
 const ruleSchema = z.object({
@@ -101,7 +101,7 @@ export async function createRuleAction(
   _prev: RuleActionState,
   formData: FormData
 ): Promise<RuleActionState> {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const parsed = parseForm(formData);
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
@@ -109,16 +109,15 @@ export async function createRuleAction(
   const validation = validateActions(parsed.data);
   if (validation) return { error: validation };
 
-  // Verify category ownership if specified.
   if (parsed.data.setCategoryId) {
     const cat = await prisma.category.findFirst({
-      where: { id: parsed.data.setCategoryId, userId },
+      where: { id: parsed.data.setCategoryId, householdId },
     });
     if (!cat) return { error: "Category not found" };
   }
 
   await prisma.transactionRule.create({
-    data: { userId, ...ruleDataFromParsed(parsed.data) },
+    data: { householdId, ...ruleDataFromParsed(parsed.data) },
   });
   revalidatePath("/settings/rules");
   redirect("/settings/rules");
@@ -129,7 +128,7 @@ export async function updateRuleAction(
   _prev: RuleActionState,
   formData: FormData
 ): Promise<RuleActionState> {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const parsed = parseForm(formData);
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
@@ -138,13 +137,13 @@ export async function updateRuleAction(
   if (validation) return { error: validation };
 
   const existing = await prisma.transactionRule.findFirst({
-    where: { id, userId },
+    where: { id, householdId },
   });
   if (!existing) return { error: "Rule not found" };
 
   if (parsed.data.setCategoryId) {
     const cat = await prisma.category.findFirst({
-      where: { id: parsed.data.setCategoryId, userId },
+      where: { id: parsed.data.setCategoryId, householdId },
     });
     if (!cat) return { error: "Category not found" };
   }
@@ -158,30 +157,25 @@ export async function updateRuleAction(
 }
 
 export async function deleteRuleAction(id: string) {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const rule = await prisma.transactionRule.findFirst({
-    where: { id, userId },
+    where: { id, householdId },
     select: { setCategoryId: true },
   });
-  await prisma.transactionRule.deleteMany({ where: { id, userId } });
+  await prisma.transactionRule.deleteMany({ where: { id, householdId } });
   revalidatePath("/settings/rules");
   if (rule?.setCategoryId) {
     revalidatePath(`/categories/${rule.setCategoryId}`);
   }
 }
 
-/**
- * Quick-add path used from the category detail page. Creates a rule that
- * routes anything matching `matchDescription` to the given category. Pre-set
- * category ownership and description trim are checked.
- */
 const simpleRuleSchema = z.object({
   categoryId: z.string().min(1),
   matchDescription: z.string().trim().min(1).max(120),
 });
 
 export async function createSimpleRuleAction(formData: FormData) {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const parsed = simpleRuleSchema.safeParse({
     categoryId: formData.get("categoryId"),
     matchDescription: formData.get("matchDescription"),
@@ -189,13 +183,13 @@ export async function createSimpleRuleAction(formData: FormData) {
   if (!parsed.success) return;
 
   const cat = await prisma.category.findFirst({
-    where: { id: parsed.data.categoryId, userId },
+    where: { id: parsed.data.categoryId, householdId },
   });
   if (!cat) return;
 
   await prisma.transactionRule.create({
     data: {
-      userId,
+      householdId,
       matchDescription: parsed.data.matchDescription,
       setCategoryId: parsed.data.categoryId,
       enabled: true,
@@ -207,9 +201,9 @@ export async function createSimpleRuleAction(formData: FormData) {
 }
 
 export async function toggleRuleAction(id: string) {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const rule = await prisma.transactionRule.findFirst({
-    where: { id, userId },
+    where: { id, householdId },
   });
   if (!rule) return;
   await prisma.transactionRule.update({
@@ -219,20 +213,15 @@ export async function toggleRuleAction(id: string) {
   revalidatePath("/settings/rules");
 }
 
-/**
- * Apply all enabled rules to every existing transaction, mutating where
- * matched. Useful after creating a new rule that should retroactively
- * categorize older entries. Returns the number of changed rows.
- */
 export async function applyRulesToExistingAction(): Promise<{
   changedCount: number;
 }> {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const [rules, txs] = await Promise.all([
     prisma.transactionRule.findMany({
-      where: { userId, enabled: true },
+      where: { householdId, enabled: true },
     }),
-    prisma.transaction.findMany({ where: { userId } }),
+    prisma.transaction.findMany({ where: { householdId } }),
   ]);
 
   let changed = 0;

@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { parseRange } from "@/lib/range";
-import { getUserSettings } from "@/lib/user-settings";
+import { getHouseholdSettings } from "@/lib/user-settings";
 import { getUpcoming } from "@/server/queries/upcoming";
 import { RangeSwitcher } from "@/components/range-switcher";
 import { UpcomingItem } from "@/components/upcoming-item";
@@ -12,13 +12,13 @@ export default async function UpcomingPage({
 }: {
   searchParams: Promise<{ range?: string; value?: string }>;
 }) {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const [sp, settings] = await Promise.all([
     searchParams,
-    getUserSettings(userId),
+    getHouseholdSettings(householdId),
   ]);
   const range = parseRange(sp, settings.weekStartDay);
-  const { scheduled, predicted } = await getUpcoming(userId, range);
+  const { scheduled, predicted } = await getUpcoming(householdId, range);
 
   return (
     <div className="mx-auto max-w-5xl space-y-8">

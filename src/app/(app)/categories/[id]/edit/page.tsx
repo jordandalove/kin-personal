@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { updateCategoryAction } from "@/server/actions/categories";
 import { CategoryForm } from "@/components/category-form";
 
@@ -11,10 +11,10 @@ export default async function EditCategoryPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
 
   const category = await prisma.category.findFirst({
-    where: { id, userId },
+    where: { id, householdId },
   });
   if (!category) notFound();
 

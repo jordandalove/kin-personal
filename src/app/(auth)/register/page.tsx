@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { registerAction, type ActionState } from "@/server/actions/auth";
 import { TryDemoButton } from "@/components/try-demo-button";
 
@@ -10,17 +11,35 @@ export default function RegisterPage() {
     registerAction,
     undefined
   );
+  const searchParams = useSearchParams();
+  const inviteToken = searchParams.get("invite") ?? "";
+  const prefillEmail = searchParams.get("email") ?? "";
+  const joiningInvite = !!inviteToken;
 
   return (
     <div className="rounded-3xl border border-foreground/10 bg-surface p-8 shadow-sm">
       <h2 className="font-display mb-1 text-2xl font-semibold text-foreground">
-        Create your account
+        {joiningInvite ? "Join the household" : "Create your account"}
       </h2>
-      <p className="mb-6 text-sm text-foreground/60">Start tracking with your people</p>
+      <p className="mb-6 text-sm text-foreground/60">
+        {joiningInvite
+          ? "Create your Kin account to accept the invite."
+          : "Start tracking with your people"}
+      </p>
 
       <form action={formAction} className="space-y-4">
+        {inviteToken && (
+          <input type="hidden" name="inviteToken" value={inviteToken} />
+        )}
         <Field label="Name" name="name" type="text" />
-        <Field label="Email" name="email" type="email" required />
+        <Field
+          label="Email"
+          name="email"
+          type="email"
+          required
+          defaultValue={prefillEmail}
+          readOnly={joiningInvite}
+        />
         <Field
           label="Password"
           name="password"
@@ -40,13 +59,17 @@ export default function RegisterPage() {
         </button>
       </form>
 
-      <div className="my-6 flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-foreground/40">
-        <span className="h-px flex-1 bg-foreground/10" />
-        or
-        <span className="h-px flex-1 bg-foreground/10" />
-      </div>
+      {!joiningInvite && (
+        <>
+          <div className="my-6 flex items-center gap-3 text-xs font-semibold uppercase tracking-wider text-foreground/40">
+            <span className="h-px flex-1 bg-foreground/10" />
+            or
+            <span className="h-px flex-1 bg-foreground/10" />
+          </div>
 
-      <TryDemoButton />
+          <TryDemoButton />
+        </>
+      )}
 
       <p className="mt-6 text-center text-sm text-foreground/60">
         Already have an account?{" "}

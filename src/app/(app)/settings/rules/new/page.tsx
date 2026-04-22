@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { createRuleAction } from "@/server/actions/rules";
 import { RuleForm } from "@/components/rule-form";
 
 export default async function NewRulePage() {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const categories = await prisma.category.findMany({
-    where: { userId },
+    where: { householdId },
     orderBy: [{ isIncome: "asc" }, { name: "asc" }],
     select: { id: true, name: true, isIncome: true },
   });

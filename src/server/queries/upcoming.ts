@@ -37,7 +37,7 @@ const RECURRING_PRIOR_THRESHOLD = 2; // months out of the prior 3
  *    inside the range window, the prediction is skipped.
  */
 export async function getUpcoming(
-  userId: string,
+  householdId: string,
   range: Range
 ): Promise<UpcomingData> {
   const rangeStart = range.start;
@@ -50,18 +50,18 @@ export async function getUpcoming(
   const [scheduledRows, currentTxs, priorTxs, categories] = await Promise.all([
     prisma.scheduled.findMany({
       where: {
-        userId,
+        householdId,
         dueDate: { gte: rangeStart, lt: rangeEnd },
       },
       include: { category: true },
       orderBy: { dueDate: "asc" },
     }),
     prisma.transaction.findMany({
-      where: { userId, date: { gte: rangeStart, lt: rangeEnd } },
+      where: { householdId, date: { gte: rangeStart, lt: rangeEnd } },
       select: { categoryId: true, description: true },
     }),
     prisma.transaction.findMany({
-      where: { userId, date: { gte: lookbackStart, lt: anchorMonthStart } },
+      where: { householdId, date: { gte: lookbackStart, lt: anchorMonthStart } },
       select: {
         categoryId: true,
         description: true,
@@ -70,7 +70,7 @@ export async function getUpcoming(
         type: true,
       },
     }),
-    prisma.category.findMany({ where: { userId } }),
+    prisma.category.findMany({ where: { householdId } }),
   ]);
 
   const catById = new Map(categories.map((c) => [c.id, c]));

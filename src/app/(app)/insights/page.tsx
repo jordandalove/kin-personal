@@ -1,8 +1,8 @@
 import Link from "next/link";
 import { TrendingUp, TrendingDown, Minus } from "lucide-react";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { parseRange } from "@/lib/range";
-import { getUserSettings } from "@/lib/user-settings";
+import { getHouseholdSettings } from "@/lib/user-settings";
 import { formatCurrency, formatDay } from "@/lib/money";
 import { getInsightsData } from "@/server/queries/insights";
 import { RangeSwitcher } from "@/components/range-switcher";
@@ -15,17 +15,16 @@ export default async function InsightsPage({
 }: {
   searchParams: Promise<{ range?: string; value?: string }>;
 }) {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const [sp, settings] = await Promise.all([
     searchParams,
-    getUserSettings(userId),
+    getHouseholdSettings(householdId),
   ]);
-  // Default to year view for insights — trends matter most over time.
   const sanitized = sp.range
     ? sp
     : { range: "year", value: String(new Date().getUTCFullYear()) };
   const range = parseRange(sanitized, settings.weekStartDay);
-  const data = await getInsightsData(userId, range, settings.weekStartDay);
+  const data = await getInsightsData(householdId, range, settings.weekStartDay);
 
   return (
     <div className="mx-auto max-w-6xl space-y-8">

@@ -1,7 +1,7 @@
 import { prisma } from "@/lib/prisma";
 import { startOfMonth, prevMonth } from "@/lib/month";
 import type { Range } from "@/lib/range";
-import { getUserSettings } from "@/lib/user-settings";
+import { getHouseholdSettings } from "@/lib/user-settings";
 
 export type BudgetRow = {
   categoryId: string;
@@ -37,7 +37,7 @@ export type BudgetsSummary = {
 };
 
 export async function getBudgetsWithActuals(
-  userId: string,
+  householdId: string,
   range: Range
 ): Promise<BudgetsSummary> {
   const rangeStart = range.start;
@@ -53,16 +53,16 @@ export async function getBudgetsWithActuals(
   const [categories, budgets, spent, incomeAgg, rangeIncomeAgg, settings] =
     await Promise.all([
       prisma.category.findMany({
-        where: { userId, isIncome: false },
+        where: { householdId, isIncome: false },
         orderBy: { name: "asc" },
       }),
       prisma.budget.findMany({
-        where: { userId, month: rangeStart, scope },
+        where: { householdId, month: rangeStart, scope },
       }),
       prisma.transaction.groupBy({
         by: ["categoryId"],
         where: {
-          userId,
+          householdId,
           type: "EXPENSE",
           date: { gte: rangeStart, lt: rangeEnd },
         },
@@ -70,7 +70,7 @@ export async function getBudgetsWithActuals(
       }),
       prisma.transaction.aggregate({
         where: {
-          userId,
+          householdId,
           type: "INCOME",
           date: { gte: incomeLookbackStart, lt: anchorMonthStart },
         },
@@ -78,13 +78,13 @@ export async function getBudgetsWithActuals(
       }),
       prisma.transaction.aggregate({
         where: {
-          userId,
+          householdId,
           type: "INCOME",
           date: { gte: rangeStart, lt: rangeEnd },
         },
         _sum: { amount: true },
       }),
-      getUserSettings(userId),
+      getHouseholdSettings(householdId),
     ]);
 
   const budgetById = new Map(

@@ -4,14 +4,12 @@ import { parseBankEmail } from "@/lib/inbound-email";
 import { evaluateRules } from "@/lib/rules";
 
 /**
- * Inbound email webhook. Designed to accept POST from CloudMailin (default
- * format), Postmark, or Mailgun. The address that received the email is
- * extracted from the recipient field; we look up the user by their
- * inboundEmailToken (the `kin-XXXX` part).
+ * Inbound email webhook. Accepts POST from CloudMailin (default format),
+ * Postmark, or Mailgun. The recipient address carries a `kin-XXXX` token
+ * that identifies the household.
  *
  * Auth: provider should be configured to send an `Authorization: Bearer`
- * header matching INBOUND_EMAIL_SECRET. The endpoint refuses requests without
- * a valid token to prevent random POSTs from creating transactions.
+ * header matching INBOUND_EMAIL_SECRET.
  */
 
 type CloudMailinPayload = {
@@ -51,7 +49,6 @@ function extractToFromPayload(p: GenericPayload): string | null {
 
 function tokenFromAddress(address: string | null): string | null {
   if (!address) return null;
-  // Looks for `kin-XXXX@anything`
   const match = address.toLowerCase().match(/kin-([a-f0-9]{16})@/);
   return match ? match[1] : null;
 }
@@ -74,11 +71,11 @@ export async function POST(req: Request) {
   const token = tokenFromAddress(to);
   if (!token) return badRequest("no recipient token");
 
-  const user = await prisma.user.findUnique({
+  const household = await prisma.household.findUnique({
     where: { inboundEmailToken: token },
     include: { categories: true },
   });
-  if (!user) return badRequest("unknown recipient");
+  if (!household) return badRequest("unknown recipient");
 
   const subject = payload.headers?.Subject ?? payload.Subject ?? "";
   const body = payload.plain ?? payload.TextBody ?? payload.html ?? payload.HtmlBody ?? "";
@@ -86,11 +83,10 @@ export async function POST(req: Request) {
 
   const parsed = parseBankEmail({ subject, body });
 
-  // Always log the attempt — successful or not — so the user can review.
   if (!parsed) {
     await prisma.emailParseAttempt.create({
       data: {
-        userId: user.id,
+        householdId: household.id,
         fromAddress,
         subject,
         rawBody: body,
@@ -100,17 +96,15 @@ export async function POST(req: Request) {
     return ok({ status: "failed_to_parse" });
   }
 
-  // Pick a category — fall back to "Other" if there's no smart hint.
   const fallback =
-    user.categories.find((c) => c.name.toLowerCase() === "other") ??
-    user.categories.find((c) => !c.isIncome);
+    household.categories.find((c) => c.name.toLowerCase() === "other") ??
+    household.categories.find((c) => !c.isIncome);
   if (!fallback) return badRequest("no fallback category");
 
-  // Run user rules to override the fallback category / rename description.
   const rules = await prisma.transactionRule.findMany({
-    where: { userId: user.id, enabled: true },
+    where: { householdId: household.id, enabled: true },
   });
-  const ownsCategory = (id: string) => user.categories.some((c) => c.id === id);
+  const ownsCategory = (id: string) => household.categories.some((c) => c.id === id);
   const initialDescription = parsed.merchant ?? subject.slice(0, 80);
   const ruleHit = evaluateRules(
     {
@@ -129,7 +123,7 @@ export async function POST(req: Request) {
 
   const transaction = await prisma.transaction.create({
     data: {
-      userId: user.id,
+      householdId: household.id,
       categoryId: finalCategoryId,
       amount: parsed.amount,
       type: "EXPENSE",
@@ -143,7 +137,7 @@ export async function POST(req: Request) {
 
   await prisma.emailParseAttempt.create({
     data: {
-      userId: user.id,
+      householdId: household.id,
       fromAddress,
       subject,
       rawBody: body,

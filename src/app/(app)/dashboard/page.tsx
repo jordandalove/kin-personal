@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { parseRange } from "@/lib/range";
-import { getUserSettings } from "@/lib/user-settings";
+import { getHouseholdSettings } from "@/lib/user-settings";
 import { formatCurrency, formatDay } from "@/lib/money";
 import { getDashboardData } from "@/server/queries/dashboard";
 import { RangeSwitcher } from "@/components/range-switcher";
@@ -16,11 +16,11 @@ export default async function DashboardPage({
 }: {
   searchParams: Promise<{ range?: string; value?: string }>;
 }) {
-  const userId = await requireUserId();
-  const [sp, settings] = await Promise.all([searchParams, getUserSettings(userId)]);
+  const { householdId } = await requireHousehold();
+  const [sp, settings] = await Promise.all([searchParams, getHouseholdSettings(householdId)]);
   const range = parseRange(sp, settings.weekStartDay);
   const data = await getDashboardData(
-    userId,
+    householdId,
     range,
     settings.weekStartDay
   );

@@ -23,12 +23,12 @@ function median(nums: number[]): number {
 }
 
 /** Look at the largest, most regular income stream and classify its cadence. */
-export async function analyzePayHistory(userId: string): Promise<PayAnalysis> {
+export async function analyzePayHistory(householdId: string): Promise<PayAnalysis> {
   const since = new Date();
   since.setUTCMonth(since.getUTCMonth() - 6);
 
   const incomeTxs = await prisma.transaction.findMany({
-    where: { userId, type: "INCOME", date: { gte: since } },
+    where: { householdId, type: "INCOME", date: { gte: since } },
     select: { date: true, amount: true, description: true, categoryId: true },
     orderBy: { date: "asc" },
   });

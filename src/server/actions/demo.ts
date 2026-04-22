@@ -53,18 +53,25 @@ export async function enterDemoAction() {
   const password = crypto.randomUUID();
   const passwordHash = await bcrypt.hash(password, 12);
 
-  const user = await prisma.user.create({
-    data: {
-      email,
-      name: "Demo",
-      passwordHash,
-      categories: {
-        create: [...DEFAULT_CATEGORIES, ...DEMO_EXTRA_CATEGORIES],
+  const household = await prisma.$transaction(async (tx) => {
+    const user = await tx.user.create({
+      data: { email, name: "Demo", passwordHash },
+    });
+    const h = await tx.household.create({
+      data: {
+        name: "Demo Household",
+        categories: {
+          create: [...DEFAULT_CATEGORIES, ...DEMO_EXTRA_CATEGORIES],
+        },
       },
-    },
+    });
+    await tx.householdMember.create({
+      data: { userId: user.id, householdId: h.id, role: "OWNER" },
+    });
+    return h;
   });
 
-  await seedDemoData(user.id);
+  await seedDemoData(household.id);
 
   // This overwrites the session cookie with the demo JWT.
   await signIn("credentials", { email, password, redirect: false });

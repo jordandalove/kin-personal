@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import {
   createTransactionAction,
   type TxActionState,
@@ -9,9 +9,9 @@ import {
 import { TransactionForm } from "@/components/transaction-form";
 
 export default async function NewTransactionPage() {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const categories = await prisma.category.findMany({
-    where: { userId },
+    where: { householdId },
     orderBy: [{ isIncome: "asc" }, { name: "asc" }],
   });
 

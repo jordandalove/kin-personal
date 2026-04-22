@@ -1,6 +1,6 @@
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { parseRange } from "@/lib/range";
-import { getUserSettings } from "@/lib/user-settings";
+import { getHouseholdSettings } from "@/lib/user-settings";
 import { formatCurrency } from "@/lib/money";
 import { getBudgetsWithActuals } from "@/server/queries/budgets";
 import { RangeSwitcher } from "@/components/range-switcher";
@@ -12,10 +12,10 @@ export default async function BudgetsPage({
 }: {
   searchParams: Promise<{ range?: string; value?: string }>;
 }) {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const [sp, settings] = await Promise.all([
     searchParams,
-    getUserSettings(userId),
+    getHouseholdSettings(householdId),
   ]);
   const range = parseRange(sp, settings.weekStartDay);
   const {
@@ -25,7 +25,7 @@ export default async function BudgetsPage({
     avgMonthlyIncome,
     proratedIncome,
     pace,
-  } = await getBudgetsWithActuals(userId, range);
+  } = await getBudgetsWithActuals(householdId, range);
 
   const scope: "WEEKLY" | "MONTHLY" =
     range.kind === "week" ? "WEEKLY" : "MONTHLY";

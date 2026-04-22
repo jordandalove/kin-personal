@@ -2,9 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Pencil } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { parseRange } from "@/lib/range";
-import { getUserSettings } from "@/lib/user-settings";
+import { getHouseholdSettings } from "@/lib/user-settings";
 import { formatCurrency } from "@/lib/money";
 import { getCategoryDetail } from "@/server/queries/category-detail";
 import { deleteCategoryAction } from "@/server/actions/categories";
@@ -22,17 +22,17 @@ export default async function CategoryDetailPage({
   searchParams: Promise<{ range?: string; value?: string }>;
 }) {
   const { id } = await params;
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const [sp, settings] = await Promise.all([
     searchParams,
-    getUserSettings(userId),
+    getHouseholdSettings(householdId),
   ]);
   const range = parseRange(sp, settings.weekStartDay);
 
   const [detail, rules] = await Promise.all([
-    getCategoryDetail(userId, id, range.start),
+    getCategoryDetail(householdId, id, range.start),
     prisma.transactionRule.findMany({
-      where: { userId, setCategoryId: id },
+      where: { householdId, setCategoryId: id },
       orderBy: [{ priority: "desc" }, { createdAt: "asc" }],
       select: {
         id: true,

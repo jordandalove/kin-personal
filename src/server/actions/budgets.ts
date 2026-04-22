@@ -3,10 +3,10 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { startOfMonth, parseMonth, prevMonth } from "@/lib/month";
 import { startOfWeek } from "@/lib/range";
-import { getUserSettings } from "@/lib/user-settings";
+import { getHouseholdSettings } from "@/lib/user-settings";
 
 const upsertSchema = z.object({
   categoryId: z.string().min(1),
@@ -21,7 +21,7 @@ export async function upsertBudgetAction(
   _prev: BudgetActionState,
   formData: FormData
 ): Promise<BudgetActionState> {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const parsed = upsertSchema.safeParse({
     categoryId: formData.get("categoryId"),
     periodStart: formData.get("periodStart"),
@@ -34,35 +34,34 @@ export async function upsertBudgetAction(
 
   const { categoryId, amount, scope } = parsed.data;
 
-  // Normalize period start to the canonical boundary for the scope.
   let month: Date;
   if (scope === "WEEKLY") {
-    const settings = await getUserSettings(userId);
+    const settings = await getHouseholdSettings(householdId);
     month = startOfWeek(parsed.data.periodStart, settings.weekStartDay);
   } else {
     month = startOfMonth(parsed.data.periodStart);
   }
 
   const category = await prisma.category.findFirst({
-    where: { id: categoryId, userId },
+    where: { id: categoryId, householdId },
   });
   if (!category) return { error: "Category not found" };
 
   if (amount === 0) {
     await prisma.budget.deleteMany({
-      where: { userId, categoryId, month, scope },
+      where: { householdId, categoryId, month, scope },
     });
   } else {
     await prisma.budget.upsert({
       where: {
-        userId_categoryId_month_scope: {
-          userId,
+        householdId_categoryId_month_scope: {
+          householdId,
           categoryId,
           month,
           scope,
         },
       },
-      create: { userId, categoryId, month, amount, scope },
+      create: { householdId, categoryId, month, amount, scope },
       update: { amount },
     });
   }
@@ -76,7 +75,6 @@ export type SuggestState =
   | { error?: string; applied?: number; message?: string }
   | undefined;
 
-/** Reserve 10% of income for savings — never budget above this fraction. */
 const INCOME_BUDGET_CAP = 0.9;
 
 function formatMoney(n: number): string {
@@ -87,16 +85,11 @@ function formatMoney(n: number): string {
   }).format(n);
 }
 
-/**
- * Auto-suggest monthly budgets from the past 3 months.
- * Always produces MONTHLY-scope budgets; auto-suggest is only offered
- * for month views.
- */
 export async function suggestBudgetsAction(
   _prev: SuggestState,
   formData: FormData
 ): Promise<SuggestState> {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const targetMonth = startOfMonth(parseMonth(String(formData.get("month"))));
 
   const lookbackStart = prevMonth(prevMonth(prevMonth(targetMonth)));
@@ -104,7 +97,7 @@ export async function suggestBudgetsAction(
   const [expenseTxs, incomeAgg] = await Promise.all([
     prisma.transaction.findMany({
       where: {
-        userId,
+        householdId,
         type: "EXPENSE",
         date: { gte: lookbackStart, lt: targetMonth },
       },
@@ -112,7 +105,7 @@ export async function suggestBudgetsAction(
     }),
     prisma.transaction.aggregate({
       where: {
-        userId,
+        householdId,
         type: "INCOME",
         date: { gte: lookbackStart, lt: targetMonth },
       },
@@ -166,15 +159,15 @@ export async function suggestBudgetsAction(
     ops.push(
       prisma.budget.upsert({
         where: {
-          userId_categoryId_month_scope: {
-            userId,
+          householdId_categoryId_month_scope: {
+            householdId,
             categoryId,
             month: targetMonth,
             scope: "MONTHLY",
           },
         },
         create: {
-          userId,
+          householdId,
           categoryId,
           month: targetMonth,
           amount: rounded,

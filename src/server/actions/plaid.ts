@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { Products, CountryCode, type Transaction as PlaidTx } from "plaid";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { encrypt, decrypt } from "@/lib/encryption";
 import {
   getPlaid,
@@ -35,12 +35,11 @@ function plaidErrorMessage(e: unknown): string {
   return "Plaid request failed";
 }
 
-/** Generate a short-lived link_token for the Plaid Link UI. */
 export async function createLinkTokenAction(): Promise<{
   linkToken: string | null;
   error?: string;
 }> {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   if (!process.env.PLAID_CLIENT_ID || !process.env.PLAID_SECRET) {
     return {
       linkToken: null,
@@ -50,7 +49,7 @@ export async function createLinkTokenAction(): Promise<{
   }
   try {
     const res = await getPlaid().linkTokenCreate({
-      user: { client_user_id: userId },
+      user: { client_user_id: householdId },
       client_name: PLAID_CLIENT_NAME,
       products: [Products.Transactions],
       language: PLAID_LANGUAGE,
@@ -62,16 +61,11 @@ export async function createLinkTokenAction(): Promise<{
   }
 }
 
-/**
- * Exchange the public_token returned by Plaid Link for a long-lived
- * access_token, store the encrypted token + metadata, then run an initial
- * sync so the user sees data immediately.
- */
 export async function exchangePublicTokenAction(
   publicToken: string,
   meta?: { institutionId?: string; institutionName?: string }
 ): Promise<{ ok: boolean; error?: string }> {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
 
   try {
     const plaid = getPlaid();
@@ -92,7 +86,7 @@ export async function exchangePublicTokenAction(
 
     const linked = await prisma.linkedAccount.create({
       data: {
-        userId,
+        householdId,
         plaidItemId: itemId,
         accessTokenCipher: encrypt(accessToken),
         institutionId: meta?.institutionId ?? null,
@@ -101,7 +95,6 @@ export async function exchangePublicTokenAction(
       },
     });
 
-    // Initial sync so the page shows transactions right away.
     await syncLinkedAccount(linked.id);
 
     revalidatePath("/settings/accounts");
@@ -113,7 +106,6 @@ export async function exchangePublicTokenAction(
   }
 }
 
-/** Pull new/updated/removed transactions via Plaid's incremental sync. */
 async function syncLinkedAccount(linkedAccountId: string) {
   const linked = await prisma.linkedAccount.findUnique({
     where: { id: linkedAccountId },
@@ -123,7 +115,6 @@ async function syncLinkedAccount(linkedAccountId: string) {
   const accessToken = decrypt(linked.accessTokenCipher);
   const plaid = getPlaid();
 
-  // Plaid's /transactions/sync may return paged results — loop until done.
   let cursor: string | null = linked.syncCursor ?? null;
   let added: PlaidTx[] = [];
   let modified: PlaidTx[] = [];
@@ -143,19 +134,18 @@ async function syncLinkedAccount(linkedAccountId: string) {
     hasMore = res.data.has_more;
   }
 
-  // Get user's categories so we can map Plaid → Kin by name.
-  const userCategories = await prisma.category.findMany({
-    where: { userId: linked.userId },
+  const householdCategories = await prisma.category.findMany({
+    where: { householdId: linked.householdId },
   });
   const categoryByName = new Map(
-    userCategories.map((c) => [c.name.toLowerCase(), c])
+    householdCategories.map((c) => [c.name.toLowerCase(), c])
   );
-  const categoryById = new Map(userCategories.map((c) => [c.id, c]));
+  const categoryById = new Map(householdCategories.map((c) => [c.id, c]));
   const fallbackCategory =
     categoryByName.get("other") ??
-    userCategories.find((c) => !c.isIncome) ??
+    householdCategories.find((c) => !c.isIncome) ??
     null;
-  if (!fallbackCategory) return; // shouldn't happen — defaults are seeded
+  if (!fallbackCategory) return;
 
   const resolveCategory = (kinName: string) => {
     return (
@@ -163,12 +153,10 @@ async function syncLinkedAccount(linkedAccountId: string) {
     ).id;
   };
 
-  // User-defined rules take precedence over Plaid's auto-categorization.
-  const userRules = await prisma.transactionRule.findMany({
-    where: { userId: linked.userId, enabled: true },
+  const householdRules = await prisma.transactionRule.findMany({
+    where: { householdId: linked.householdId, enabled: true },
   });
 
-  // Apply added + modified.
   for (const tx of [...added, ...modified]) {
     const kinName = plaidCategoryToKin(
       tx.personal_finance_category?.primary,
@@ -177,8 +165,6 @@ async function syncLinkedAccount(linkedAccountId: string) {
     let categoryId = resolveCategory(kinName);
     let description = tx.name ?? tx.merchant_name ?? null;
 
-    // Plaid amounts are positive for outflows, negative for inflows.
-    // Our model uses positive amounts + a type discriminator.
     const isIncome = tx.amount < 0;
     const amount = Math.abs(tx.amount);
     const date = new Date(tx.date);
@@ -190,7 +176,7 @@ async function syncLinkedAccount(linkedAccountId: string) {
         amount,
         type: isIncome ? "INCOME" : "EXPENSE",
       },
-      userRules
+      householdRules
     );
     if (ruleHit?.categoryId && categoryById.has(ruleHit.categoryId)) {
       categoryId = ruleHit.categoryId;
@@ -202,7 +188,7 @@ async function syncLinkedAccount(linkedAccountId: string) {
     await prisma.transaction.upsert({
       where: { plaidTransactionId: tx.transaction_id },
       create: {
-        userId: linked.userId,
+        householdId: linked.householdId,
         categoryId,
         amount,
         type: isIncome ? "INCOME" : "EXPENSE",
@@ -221,8 +207,6 @@ async function syncLinkedAccount(linkedAccountId: string) {
         description,
         merchantName: tx.merchant_name ?? null,
         pending: tx.pending,
-        // Honor the rule's category on updates too — but only if the rule
-        // matched. Otherwise keep whatever the user set manually.
         ...(ruleHit?.categoryId && categoryById.has(ruleHit.categoryId)
           ? { categoryId }
           : {}),
@@ -245,9 +229,9 @@ async function syncLinkedAccount(linkedAccountId: string) {
 }
 
 export async function syncLinkedAccountAction(linkedAccountId: string) {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const linked = await prisma.linkedAccount.findFirst({
-    where: { id: linkedAccountId, userId },
+    where: { id: linkedAccountId, householdId },
   });
   if (!linked) return;
   await syncLinkedAccount(linked.id);
@@ -257,9 +241,9 @@ export async function syncLinkedAccountAction(linkedAccountId: string) {
 }
 
 export async function syncAllLinkedAccountsAction() {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const links = await prisma.linkedAccount.findMany({
-    where: { userId },
+    where: { householdId },
     select: { id: true },
   });
   await Promise.all(links.map((l) => syncLinkedAccount(l.id)));
@@ -269,14 +253,12 @@ export async function syncAllLinkedAccountsAction() {
 }
 
 export async function disconnectLinkedAccountAction(linkedAccountId: string) {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const linked = await prisma.linkedAccount.findFirst({
-    where: { id: linkedAccountId, userId },
+    where: { id: linkedAccountId, householdId },
   });
   if (!linked) return;
 
-  // Best-effort revoke at Plaid; if it fails (already revoked, etc.) we still
-  // remove our record locally.
   try {
     const accessToken = decrypt(linked.accessTokenCipher);
     await getPlaid().itemRemove({ access_token: accessToken });

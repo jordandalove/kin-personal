@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, Plus, Sparkles } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { formatCurrency } from "@/lib/money";
 import {
   deleteRuleAction,
@@ -11,9 +11,9 @@ import {
 import { SubmitButton } from "@/components/submit-button";
 
 export default async function RulesPage() {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const rules = await prisma.transactionRule.findMany({
-    where: { userId },
+    where: { householdId },
     include: { category: true },
     orderBy: [{ priority: "desc" }, { createdAt: "asc" }],
   });

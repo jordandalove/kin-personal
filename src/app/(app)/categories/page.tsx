@@ -1,13 +1,13 @@
 import Link from "next/link";
 import { Plus, ChevronRight } from "lucide-react";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { CategoryIcon } from "@/components/category-icon";
 
 export default async function CategoriesPage() {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const categories = await prisma.category.findMany({
-    where: { userId },
+    where: { householdId },
     include: { _count: { select: { transactions: true } } },
     orderBy: [{ isIncome: "asc" }, { name: "asc" }],
   });

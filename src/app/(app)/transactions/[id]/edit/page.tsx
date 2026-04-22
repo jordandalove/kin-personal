@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { updateTransactionAction } from "@/server/actions/transactions";
 import { TransactionForm } from "@/components/transaction-form";
 
@@ -11,14 +11,14 @@ export default async function EditTransactionPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
 
   const [tx, categories] = await Promise.all([
     prisma.transaction.findFirst({
-      where: { id, userId },
+      where: { id, householdId },
     }),
     prisma.category.findMany({
-      where: { userId },
+      where: { householdId },
       orderBy: [{ isIncome: "asc" }, { name: "asc" }],
     }),
   ]);

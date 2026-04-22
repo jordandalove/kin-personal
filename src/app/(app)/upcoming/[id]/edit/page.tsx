@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { updateScheduledAction } from "@/server/actions/scheduled";
 import { TransactionForm } from "@/components/transaction-form";
 
@@ -11,12 +11,12 @@ export default async function EditScheduledPage({
   params: Promise<{ id: string }>;
 }) {
   const { id } = await params;
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
 
   const [scheduled, categories] = await Promise.all([
-    prisma.scheduled.findFirst({ where: { id, userId } }),
+    prisma.scheduled.findFirst({ where: { id, householdId } }),
     prisma.category.findMany({
-      where: { userId },
+      where: { householdId },
       orderBy: [{ isIncome: "asc" }, { name: "asc" }],
     }),
   ]);

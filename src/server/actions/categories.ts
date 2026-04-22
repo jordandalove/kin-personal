@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 
 const categorySchema = z.object({
   name: z.string().trim().min(1, "Name is required").max(40),
@@ -36,7 +36,7 @@ export async function createCategoryAction(
   _prev: CategoryActionState,
   formData: FormData
 ): Promise<CategoryActionState> {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const parsed = parseForm(formData);
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
@@ -45,7 +45,7 @@ export async function createCategoryAction(
   try {
     await prisma.category.create({
       data: {
-        userId,
+        householdId,
         name: parsed.data.name,
         icon: parsed.data.icon || null,
         color: parsed.data.color || null,
@@ -57,7 +57,7 @@ export async function createCategoryAction(
       e instanceof Prisma.PrismaClientKnownRequestError &&
       e.code === "P2002"
     ) {
-      return { error: "You already have a category with that name" };
+      return { error: "Your household already has a category with that name" };
     }
     throw e;
   }
@@ -73,14 +73,14 @@ export async function updateCategoryAction(
   _prev: CategoryActionState,
   formData: FormData
 ): Promise<CategoryActionState> {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const parsed = parseForm(formData);
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
   const existing = await prisma.category.findFirst({
-    where: { id, userId },
+    where: { id, householdId },
   });
   if (!existing) return { error: "Category not found" };
 
@@ -99,7 +99,7 @@ export async function updateCategoryAction(
       e instanceof Prisma.PrismaClientKnownRequestError &&
       e.code === "P2002"
     ) {
-      return { error: "You already have a category with that name" };
+      return { error: "Your household already has a category with that name" };
     }
     throw e;
   }
@@ -111,10 +111,10 @@ export async function updateCategoryAction(
 }
 
 export async function deleteCategoryAction(id: string) {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
 
   const existing = await prisma.category.findFirst({
-    where: { id, userId },
+    where: { id, householdId },
     include: { _count: { select: { transactions: true } } },
   });
   if (!existing) return;
@@ -126,7 +126,7 @@ export async function deleteCategoryAction(id: string) {
   }
 
   await prisma.$transaction([
-    prisma.budget.deleteMany({ where: { userId, categoryId: id } }),
+    prisma.budget.deleteMany({ where: { householdId, categoryId: id } }),
     prisma.category.delete({ where: { id } }),
   ]);
 

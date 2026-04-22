@@ -20,6 +20,7 @@ const registerSchema = z.object({
   email: z.string().email("Invalid email"),
   password: z.string().min(10, "Password must be at least 10 characters"),
   name: z.string().trim().min(1).max(80).optional(),
+  inviteToken: z.string().trim().min(1).optional(),
 });
 
 export type ActionState = { error?: string; otpRequired?: boolean } | undefined;
@@ -32,12 +33,13 @@ export async function registerAction(
     email: formData.get("email"),
     password: formData.get("password"),
     name: formData.get("name") || undefined,
+    inviteToken: formData.get("inviteToken") || undefined,
   });
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
-  const { email, password, name } = parsed.data;
+  const { email, password, name, inviteToken } = parsed.data;
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     return {
@@ -46,14 +48,43 @@ export async function registerAction(
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  await prisma.user.create({
-    data: {
-      email,
-      name,
-      passwordHash,
-      categories: { create: DEFAULT_CATEGORIES },
-    },
-  });
+
+  // If an invite token was provided, join that household as MEMBER.
+  // Otherwise create a new household with the user as OWNER and seed defaults.
+  if (inviteToken) {
+    const { lookupInvite } = await import("@/lib/invites");
+    const invite = await lookupInvite(inviteToken, email);
+    if (!invite) {
+      return { error: "That invite is invalid or expired." };
+    }
+    await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({ data: { email, name, passwordHash } });
+      await tx.householdMember.create({
+        data: {
+          userId: user.id,
+          householdId: invite.householdId,
+          role: "MEMBER",
+        },
+      });
+      await tx.householdInvite.update({
+        where: { id: invite.id },
+        data: { acceptedAt: new Date() },
+      });
+    });
+  } else {
+    await prisma.$transaction(async (tx) => {
+      const user = await tx.user.create({ data: { email, name, passwordHash } });
+      const household = await tx.household.create({
+        data: {
+          name: name ? `${name}'s Household` : "My Household",
+          categories: { create: DEFAULT_CATEGORIES },
+        },
+      });
+      await tx.householdMember.create({
+        data: { userId: user.id, householdId: household.id, role: "OWNER" },
+      });
+    });
+  }
 
   await signIn("credentials", { email, password, redirect: false });
   redirect("/dashboard");
@@ -102,7 +133,6 @@ async function issueOtpChallenge(userId: string, email: string) {
   const sessionToken = generateSessionToken();
   const codeHash = await hashOtpCode(code);
 
-  // Invalidate any prior pending codes for this user.
   await prisma.otpCode.deleteMany({
     where: { userId, usedAt: null },
   });

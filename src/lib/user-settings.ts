@@ -1,41 +1,39 @@
 import { prisma } from "@/lib/prisma";
 
-export type UserSettings = {
+export type HouseholdSettings = {
   weekStartDay: number;
   cycleKind: "WEEKLY" | "BIWEEKLY" | "SEMIMONTHLY" | "MONTHLY";
   cycleAnchorDate: Date | null;
-  otpEnabled: boolean;
   monthlySavingsTarget: number | null;
 };
 
-const DEFAULT_SETTINGS: UserSettings = {
+const DEFAULT_SETTINGS: HouseholdSettings = {
   weekStartDay: 1,
   cycleKind: "MONTHLY",
   cycleAnchorDate: null,
-  otpEnabled: false,
   monthlySavingsTarget: null,
 };
 
-export async function getUserSettings(userId: string): Promise<UserSettings> {
-  const user = await prisma.user.findUnique({
-    where: { id: userId },
+export async function getHouseholdSettings(
+  householdId: string
+): Promise<HouseholdSettings> {
+  const h = await prisma.household.findUnique({
+    where: { id: householdId },
     select: {
       weekStartDay: true,
       cycleKind: true,
       cycleAnchorDate: true,
-      otpEnabled: true,
       monthlySavingsTarget: true,
     },
   });
-  if (!user) return DEFAULT_SETTINGS;
+  if (!h) return DEFAULT_SETTINGS;
   return {
-    weekStartDay: user.weekStartDay,
-    cycleKind: user.cycleKind,
-    cycleAnchorDate: user.cycleAnchorDate,
-    otpEnabled: user.otpEnabled,
+    weekStartDay: h.weekStartDay,
+    cycleKind: h.cycleKind,
+    cycleAnchorDate: h.cycleAnchorDate,
     monthlySavingsTarget:
-      user.monthlySavingsTarget !== null
-        ? Number(user.monthlySavingsTarget.toString())
+      h.monthlySavingsTarget !== null
+        ? Number(h.monthlySavingsTarget.toString())
         : null,
   };
 }
@@ -50,9 +48,12 @@ export const WEEKDAY_LABELS = [
   "Saturday",
 ];
 
-export const CYCLE_LABELS: Record<UserSettings["cycleKind"], string> = {
+export const CYCLE_LABELS: Record<HouseholdSettings["cycleKind"], string> = {
   WEEKLY: "Weekly",
   BIWEEKLY: "Biweekly (every 2 weeks)",
   SEMIMONTHLY: "Semimonthly (twice a month)",
   MONTHLY: "Monthly",
 };
+
+// Shape passed to the settings form — merges household + per-user (otp) fields.
+export type UserSettings = HouseholdSettings & { otpEnabled: boolean };

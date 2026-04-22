@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import {
   createCategoryAction,
   type CategoryActionState,
@@ -8,7 +8,7 @@ import {
 import { CategoryForm } from "@/components/category-form";
 
 export default async function NewCategoryPage() {
-  await requireUserId();
+  await requireHousehold();
 
   async function createAndReturn(
     prev: CategoryActionState,

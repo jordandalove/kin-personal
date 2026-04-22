@@ -4,7 +4,7 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
-import { requireUserId } from "@/lib/session";
+import { requireHousehold } from "@/lib/session";
 import { evaluateRules } from "@/lib/rules";
 
 const transactionSchema = z.object({
@@ -31,20 +31,19 @@ export async function createTransactionAction(
   _prev: TxActionState,
   formData: FormData
 ): Promise<TxActionState> {
-  const userId = await requireUserId();
+  const { householdId, userId } = await requireHousehold();
   const parsed = parseForm(formData);
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
   const category = await prisma.category.findFirst({
-    where: { id: parsed.data.categoryId, userId },
+    where: { id: parsed.data.categoryId, householdId },
   });
   if (!category) return { error: "Category not found" };
 
-  // Run rules to allow auto-categorization / renaming on manual entries.
   const rules = await prisma.transactionRule.findMany({
-    where: { userId, enabled: true },
+    where: { householdId, enabled: true },
   });
   const evaluated = evaluateRules(
     {
@@ -58,7 +57,7 @@ export async function createTransactionAction(
   let finalCategoryId = parsed.data.categoryId;
   if (evaluated?.categoryId) {
     const owned = await prisma.category.findFirst({
-      where: { id: evaluated.categoryId, userId },
+      where: { id: evaluated.categoryId, householdId },
     });
     if (owned) finalCategoryId = owned.id;
   }
@@ -67,7 +66,8 @@ export async function createTransactionAction(
 
   await prisma.transaction.create({
     data: {
-      userId,
+      householdId,
+      enteredByUserId: userId,
       categoryId: finalCategoryId,
       amount: parsed.data.amount,
       type: parsed.data.type,
@@ -86,14 +86,14 @@ export async function updateTransactionAction(
   _prev: TxActionState,
   formData: FormData
 ): Promise<TxActionState> {
-  const userId = await requireUserId();
+  const { householdId } = await requireHousehold();
   const parsed = parseForm(formData);
   if (!parsed.success) {
     return { error: parsed.error.issues[0]?.message ?? "Invalid input" };
   }
 
   const existing = await prisma.transaction.findFirst({
-    where: { id, userId },
+    where: { id, householdId },
   });
   if (!existing) return { error: "Not found" };
 
@@ -114,8 +114,8 @@ export async function updateTransactionAction(
 }
 
 export async function deleteTransactionAction(id: string) {
-  const userId = await requireUserId();
-  await prisma.transaction.deleteMany({ where: { id, userId } });
+  const { householdId } = await requireHousehold();
+  await prisma.transaction.deleteMany({ where: { id, householdId } });
   revalidatePath("/transactions");
   revalidatePath("/dashboard");
 }
