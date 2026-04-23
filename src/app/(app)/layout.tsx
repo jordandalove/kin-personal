@@ -8,6 +8,7 @@ import { DemoModeButton } from "@/components/demo-mode-button";
 import { DemoBanner } from "@/components/demo-banner";
 import { MobileNav } from "@/components/mobile-nav";
 import { MobileTabBar } from "@/components/mobile-tab-bar";
+import { SidebarNav } from "@/components/sidebar-nav";
 import { ServiceWorkerRegistrar } from "@/components/service-worker-registrar";
 import { getTheme } from "@/lib/theme";
 import { isDemoEmail } from "@/lib/demo";
@@ -106,10 +107,14 @@ export default async function AppLayout({
     <NavFooter email={session?.user?.email} theme={theme} isDemo={isDemo} />
   );
 
+  const themeSwitcher = (
+    <ThemeToggle initialTheme={theme} mobile={true} />
+  );
+
   return (
     <div className="flex min-h-screen flex-col lg:h-screen lg:overflow-hidden">
       {isDemo && <DemoBanner hasRealSession={hasRealSession} />}
-      <MobileNav items={nav} footer={footer} homeHref={homeHref} />
+      <MobileNav items={nav} footer={footer} homeHref={homeHref} theme={themeSwitcher} />
       <div className="flex flex-1 lg:overflow-hidden">
         <aside className="hidden w-64 shrink-0 flex-col border-r border-foreground/10 bg-surface/60 p-5 backdrop-blur lg:flex lg:overflow-y-auto">
           <Link href={homeHref} className="mb-8 flex items-center gap-2 px-1">
@@ -119,17 +124,7 @@ export default async function AppLayout({
             </span>
           </Link>
 
-          <nav className="space-y-1">
-            {nav.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="block rounded-xl px-3 py-2 text-sm font-semibold text-foreground/70 transition hover:bg-hover/60 hover:text-foreground"
-              >
-                {item.label}
-              </Link>
-            ))}
-          </nav>
+          <SidebarNav items={nav} />
 
           <div className="mt-auto space-y-2 border-t border-foreground/10 pt-4">
             {footer}

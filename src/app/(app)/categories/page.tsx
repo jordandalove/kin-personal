@@ -3,17 +3,38 @@ import { Plus, ChevronRight } from "lucide-react";
 import { prisma } from "@/lib/prisma";
 import { requireHousehold } from "@/lib/session";
 import { CategoryIcon } from "@/components/category-icon";
+import {
+  CategoryGroupManager,
+  type CategoryGroupRow,
+} from "@/components/category-group-manager";
+import { CategoryGroupSelector } from "@/components/category-group-selector";
 
 export default async function CategoriesPage() {
   const { householdId } = await requireHousehold();
-  const categories = await prisma.category.findMany({
-    where: { householdId },
-    include: { _count: { select: { transactions: true } } },
-    orderBy: [{ isIncome: "asc" }, { name: "asc" }],
-  });
+  const [categories, groups] = await Promise.all([
+    prisma.category.findMany({
+      where: { householdId },
+      include: { _count: { select: { transactions: true } } },
+      orderBy: [{ isIncome: "asc" }, { name: "asc" }],
+    }),
+    prisma.categoryGroup.findMany({
+      where: { householdId },
+      include: { _count: { select: { categories: true } } },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    }),
+  ]);
 
   const expense = categories.filter((c) => !c.isIncome);
   const income = categories.filter((c) => c.isIncome);
+
+  const groupRows: CategoryGroupRow[] = groups.map((g) => ({
+    id: g.id,
+    name: g.name,
+    color: g.color,
+    categoryCount: g._count.categories,
+  }));
+
+  const groupOptions = groups.map((g) => ({ id: g.id, name: g.name }));
 
   return (
     <div className="mx-auto max-w-5xl space-y-8">
@@ -35,15 +56,22 @@ export default async function CategoriesPage() {
         </Link>
       </header>
 
-      <CategoryGroup title="Expenses" rows={expense} />
-      <CategoryGroup title="Income" rows={income} />
+      <CategoryGroupManager groups={groupRows} />
+
+      <CategoryList
+        title="Expenses"
+        rows={expense}
+        groupOptions={groupOptions}
+      />
+      <CategoryList title="Income" rows={income} groupOptions={[]} />
     </div>
   );
 }
 
-function CategoryGroup({
+function CategoryList({
   title,
   rows,
+  groupOptions,
 }: {
   title: string;
   rows: {
@@ -51,8 +79,11 @@ function CategoryGroup({
     name: string;
     icon: string | null;
     color: string | null;
+    isIncome: boolean;
+    groupId: string | null;
     _count: { transactions: number };
   }[];
+  groupOptions: { id: string; name: string }[];
 }) {
   return (
     <section>
@@ -66,10 +97,13 @@ function CategoryGroup({
       ) : (
         <ul className="divide-y divide-foreground/10 overflow-hidden rounded-3xl border border-foreground/10 bg-surface/80 backdrop-blur">
           {rows.map((c) => (
-            <li key={c.id}>
+            <li
+              key={c.id}
+              className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-hover/40 sm:gap-4 sm:px-5"
+            >
               <Link
                 href={`/categories/${c.id}`}
-                className="flex items-center gap-3 px-4 py-3 transition-colors hover:bg-hover/40 sm:gap-4 sm:px-5"
+                className="flex min-w-0 flex-1 items-center gap-3 sm:gap-4"
               >
                 <span
                   className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
@@ -89,11 +123,20 @@ function CategoryGroup({
                     {c._count.transactions === 1 ? "" : "s"}
                   </p>
                 </div>
-                <ChevronRight
-                  size={18}
-                  className="shrink-0 text-foreground/30"
-                  aria-hidden
+              </Link>
+              {!c.isIncome && groupOptions.length > 0 && (
+                <CategoryGroupSelector
+                  categoryId={c.id}
+                  groups={groupOptions}
+                  currentGroupId={c.groupId}
                 />
+              )}
+              <Link
+                href={`/categories/${c.id}`}
+                aria-label={`Open ${c.name}`}
+                className="shrink-0 rounded-full p-1 text-foreground/30 transition-colors hover:text-foreground/60"
+              >
+                <ChevronRight size={18} aria-hidden />
               </Link>
             </li>
           ))}

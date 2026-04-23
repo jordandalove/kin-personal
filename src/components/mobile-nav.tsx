@@ -12,10 +12,12 @@ export function MobileNav({
   items,
   footer,
   homeHref = "/dashboard",
+  theme,
 }: {
   items: MobileNavItem[];
   footer: React.ReactNode;
   homeHref?: string;
+  theme: React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
@@ -49,6 +51,9 @@ export function MobileNav({
     <>
       {/* Top bar — visible only below lg */}
       <div className="sticky top-0 z-30 flex items-center justify-between border-b border-foreground/10 bg-surface/80 px-4 py-3 backdrop-blur lg:hidden">
+        <div className="flex items-center gap-4">
+          {theme}
+        </div>
         <Link
           href={homeHref}
           className="flex items-center gap-2 transition-transform active:scale-95"

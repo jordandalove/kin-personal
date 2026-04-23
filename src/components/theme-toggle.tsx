@@ -9,7 +9,7 @@ type DocumentWithVT = Document & {
   startViewTransition?: (callback: () => void) => { finished: Promise<void> };
 };
 
-export function ThemeToggle({ initialTheme }: { initialTheme: Theme }) {
+export function ThemeToggle({ initialTheme, mobile }: { initialTheme: Theme; mobile?: boolean }) {
   const [theme, setTheme] = useState<Theme>(initialTheme);
   const [, startTransition] = useTransition();
 
@@ -64,11 +64,11 @@ export function ThemeToggle({ initialTheme }: { initialTheme: Theme }) {
     <button
       type="button"
       onClick={toggle}
-      className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-foreground/70 transition hover:bg-hover/60 hover:text-foreground"
+      className={`flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm font-semibold text-foreground/70 transition hover:bg-hover/60 hover:text-foreground ${mobile ? "lg:hidden" : ""}`}
       aria-label={isDark ? "Switch to light mode" : "Switch to dark mode"}
     >
       <Icon size={16} aria-hidden />
-      <span>{isDark ? "Light mode" : "Dark mode"}</span>
+      {!mobile && <span>{isDark ? "Light mode" : "Dark mode"}</span>}
     </button>
   );
 }

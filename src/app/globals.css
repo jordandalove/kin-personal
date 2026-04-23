@@ -205,3 +205,47 @@ main > * {
     animation: none;
   }
 }
+
+/* ============================================================
+   Dashboard view swap — crossfade between the hero and the
+   grouped grid. Isolated from the root transition so it doesn't
+   collide with the theme-toggle clip-path reveal.
+   ============================================================ */
+.dashboard-swap {
+  view-transition-name: dashboard-swap;
+}
+
+::view-transition-old(dashboard-swap),
+::view-transition-new(dashboard-swap) {
+  animation-duration: 260ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0.2, 1);
+}
+
+::view-transition-old(dashboard-swap) {
+  animation-name: dashboard-swap-out;
+}
+
+::view-transition-new(dashboard-swap) {
+  animation-name: dashboard-swap-in;
+}
+
+@keyframes dashboard-swap-out {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@keyframes dashboard-swap-in {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-new(dashboard-swap),
+  ::view-transition-old(dashboard-swap) {
+    animation: none;
+  }
+}

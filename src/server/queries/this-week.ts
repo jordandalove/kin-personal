@@ -10,6 +10,17 @@ export type ThisWeekCategory = {
   color: string | null;
   budget: number;
   spent: number;
+  groupId: string | null;
+};
+
+export type ThisWeekGroup = {
+  /** null id = the synthesized "Everything Else" tile holding category-less budgets. */
+  groupId: string | null;
+  name: string;
+  color: string | null;
+  budget: number;
+  spent: number;
+  categoryCount: number;
 };
 
 export type ThisWeekData = {
@@ -22,6 +33,7 @@ export type ThisWeekData = {
   totalSpent: number;
   totalRemaining: number;
   categories: ThisWeekCategory[];
+  groups: ThisWeekGroup[];
   /** Categories with no weekly budget set but with spending this week. */
   uncategorizedSpend: number;
   recentTransactions: {
@@ -56,10 +68,10 @@ export async function getThisWeek(
   );
   const remainingDays = Math.max(0, totalDays - elapsedDays);
 
-  const [budgets, spendAgg, recent] = await Promise.all([
+  const [budgets, spendAgg, recent, groupsList] = await Promise.all([
     prisma.budget.findMany({
       where: { householdId, scope: "WEEKLY", month: weekStart },
-      include: { category: true },
+      include: { category: { include: { group: true } } },
     }),
     prisma.transaction.groupBy({
       by: ["categoryId"],
@@ -75,6 +87,10 @@ export async function getThisWeek(
       include: { category: true },
       orderBy: { date: "desc" },
       take: 5,
+    }),
+    prisma.categoryGroup.findMany({
+      where: { householdId },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     }),
   ]);
 
@@ -95,6 +111,7 @@ export async function getThisWeek(
       color: b.category.color,
       budget: Number(b.amount.toString()),
       spent: spentByCategory.get(b.categoryId) ?? 0,
+      groupId: b.category.groupId,
     }))
     // Put over-budget first, then closest-to-edge, then healthy.
     .sort((a, b) => {
@@ -114,6 +131,51 @@ export async function getThisWeek(
   const totalBudget = categories.reduce((sum, c) => sum + c.budget, 0);
   const totalRemaining = totalBudget - totalSpent;
 
+  // Roll category-level budget+spend up to the group level. Categories with
+  // no group land in a synthetic "Everything Else" tile (groupId: null) so the
+  // grouped dashboard view never silently drops a budget.
+  const groupAccum = new Map<
+    string | null,
+    { budget: number; spent: number; categoryCount: number }
+  >();
+  for (const c of categories) {
+    const key = c.groupId;
+    const cur = groupAccum.get(key) ?? { budget: 0, spent: 0, categoryCount: 0 };
+    cur.budget += c.budget;
+    cur.spent += c.spent;
+    cur.categoryCount += 1;
+    groupAccum.set(key, cur);
+  }
+  const groups: ThisWeekGroup[] = [
+    ...groupsList.map((g) => {
+      const agg = groupAccum.get(g.id) ?? {
+        budget: 0,
+        spent: 0,
+        categoryCount: 0,
+      };
+      return {
+        groupId: g.id,
+        name: g.name,
+        color: g.color,
+        budget: agg.budget,
+        spent: agg.spent,
+        categoryCount: agg.categoryCount,
+      };
+    }),
+    ...(groupAccum.has(null)
+      ? [
+          {
+            groupId: null,
+            name: "Everything Else",
+            color: null,
+            budget: groupAccum.get(null)!.budget,
+            spent: groupAccum.get(null)!.spent,
+            categoryCount: groupAccum.get(null)!.categoryCount,
+          } satisfies ThisWeekGroup,
+        ]
+      : []),
+  ].filter((g) => g.categoryCount > 0);
+
   return {
     weekStart,
     weekEnd,
@@ -124,6 +186,7 @@ export async function getThisWeek(
     totalSpent,
     totalRemaining,
     categories,
+    groups,
     uncategorizedSpend,
     recentTransactions: recent.map((t) => ({
       id: t.id,

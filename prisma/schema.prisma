@@ -25,6 +25,10 @@ model User {
   // This Week landing page + transactions. Default false; owner flipped to
   // true on registration. Either user can toggle in settings.
   showFullApp     Boolean       @default(false)
+  // Per-user dashboard preference. `true` = the This Week page renders a
+  // 2-col grid of CategoryGroup tiles instead of the single "left this week"
+  // hero. Toggleable inline on the dashboard.
+  showGroupedDashboard Boolean  @default(false)
 
   memberships     HouseholdMember[]
   otpCodes        OtpCode[]
@@ -68,6 +72,7 @@ model Household {
   members             HouseholdMember[]
   invites             HouseholdInvite[]
   categories          Category[]
+  categoryGroups      CategoryGroup[]
   transactions        Transaction[]
   budgets             Budget[]
   scheduled           Scheduled[]
@@ -120,7 +125,11 @@ model Category {
   icon         String?
   color        String?
   isIncome     Boolean       @default(false)
+  // Optional group for dashboard tile rollup. Categories without a group
+  // collect into the "Everything Else" tile.
+  groupId      String?
   household    Household     @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  group        CategoryGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
   transactions Transaction[]
   budgets      Budget[]
   scheduled    Scheduled[]
@@ -128,6 +137,27 @@ model Category {
 
   @@unique([householdId, name])
   @@index([householdId])
+  @@index([groupId])
+}
+
+/**
+ * User-defined grouping of expense categories for the "grouped" dashboard
+ * view. e.g. "Transport" containing Gas + Car maintenance. Household-scoped;
+ * deleting a group sets member categories' groupId to null.
+ */
+model CategoryGroup {
+  id          String     @id @default(cuid())
+  householdId String
+  name        String
+  color       String?
+  sortOrder   Int        @default(0)
+  createdAt   DateTime   @default(now())
+
+  household   Household  @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  categories  Category[]
+
+  @@unique([householdId, name])
+  @@index([householdId, sortOrder])
 }
 
 model Transaction {

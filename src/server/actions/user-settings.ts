@@ -97,3 +97,14 @@ export async function toggleViewModeAction(showFullApp: boolean) {
   revalidatePath("/settings");
   revalidatePath("/", "layout");
 }
+
+/** Toggle the current user's dashboard layout: hero vs grouped grid. */
+export async function toggleDashboardViewAction(showGroupedDashboard: boolean) {
+  const { userId } = await requireHousehold();
+  await prisma.user.update({
+    where: { id: userId },
+    data: { showGroupedDashboard },
+  });
+  revalidatePath("/this-week");
+  revalidatePath("/dashboard");
+}

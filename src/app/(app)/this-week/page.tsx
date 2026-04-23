@@ -1,76 +1,88 @@
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
+import { prisma } from "@/lib/prisma";
 import { requireHousehold } from "@/lib/session";
 import { getHouseholdSettings } from "@/lib/user-settings";
-import { getThisWeek } from "@/server/queries/this-week";
+import { getThisWeek, type ThisWeekGroup } from "@/server/queries/this-week";
 import { formatCurrency, formatDay } from "@/lib/money";
 import { CategoryIcon } from "@/components/category-icon";
 import { PushPermissionCard } from "@/components/push-permission-card";
+import { DashboardView } from "@/components/dashboard-view";
 
 export default async function ThisWeekPage() {
-  const { householdId } = await requireHousehold();
+  const { householdId, userId } = await requireHousehold();
   const settings = await getHouseholdSettings(householdId);
-  const data = await getThisWeek(householdId, settings.weekStartDay);
+  const [data, user] = await Promise.all([
+    getThisWeek(householdId, settings.weekStartDay),
+    prisma.user.findUnique({
+      where: { id: userId },
+      select: { showGroupedDashboard: true },
+    }),
+  ]);
+  const grouped = user?.showGroupedDashboard ?? false;
 
-  const remainingClass =
-    data.totalRemaining < 0
-      ? "text-terracotta"
-      : data.totalRemaining < data.totalBudget * 0.2
-        ? "text-clay"
-        : "text-moss";
+  const remainingClass = remainingTone(data.totalRemaining, data.totalBudget);
 
   const noBudgets = data.categories.length === 0;
+  const hasGroups = data.groups.length > 0;
+
+  const heroView = (
+    <section className="rounded-3xl border border-foreground/10 bg-surface/80 p-8 backdrop-blur">
+      <p className="text-xs font-semibold uppercase tracking-wider text-foreground/50">
+        Left to spend this week
+      </p>
+      <p
+        className={`font-display mt-2 text-6xl font-medium tracking-tight sm:text-7xl ${remainingClass}`}
+      >
+        {formatCurrency(data.totalRemaining)}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-4 text-sm text-foreground/60">
+        <span>
+          <span className="font-semibold text-foreground">
+            {formatCurrency(data.totalSpent)}
+          </span>{" "}
+          spent of{" "}
+          <span className="font-semibold text-foreground">
+            {formatCurrency(data.totalBudget)}
+          </span>
+        </span>
+        <span className="text-foreground/40">·</span>
+        <span>
+          <span className="font-semibold text-foreground">
+            {data.remainingDays}
+          </span>{" "}
+          day{data.remainingDays === 1 ? "" : "s"} left
+        </span>
+      </div>
+
+      {data.totalBudget > 0 && (
+        <ProgressBar spent={data.totalSpent} budget={data.totalBudget} />
+      )}
+    </section>
+  );
+
+  const gridView = (
+    <section className="grid grid-cols-2 gap-4">
+      {data.groups.map((g) => (
+        <GroupTile
+          key={g.groupId ?? "everythingElse"}
+          group={g}
+          days={data.remainingDays}
+        />
+      ))}
+    </section>
+  );
 
   return (
     <div className="mx-auto max-w-2xl space-y-8">
-      <PushPermissionCard />
+      <PushPermissionCard dismissible hideWhenEnabled />
 
-      {/* Big number */}
-      <section className="rounded-3xl border border-foreground/10 bg-surface/80 p-8 backdrop-blur">
-        <p className="text-xs font-semibold uppercase tracking-wider text-foreground/50">
-          Left to spend this week
-        </p>
-        <p
-          className={`font-display mt-2 text-6xl font-medium tracking-tight sm:text-7xl ${remainingClass}`}
-        >
-          {formatCurrency(data.totalRemaining)}
-        </p>
-        <div className="mt-3 flex flex-wrap gap-4 text-sm text-foreground/60">
-          <span>
-            <span className="font-semibold text-foreground">
-              {formatCurrency(data.totalSpent)}
-            </span>{" "}
-            spent of{" "}
-            <span className="font-semibold text-foreground">
-              {formatCurrency(data.totalBudget)}
-            </span>
-          </span>
-          <span className="text-foreground/40">·</span>
-          <span>
-            <span className="font-semibold text-foreground">
-              {data.remainingDays}
-            </span>{" "}
-            day{data.remainingDays === 1 ? "" : "s"} left
-          </span>
-        </div>
-
-        {data.totalBudget > 0 && (
-          <div className="mt-5 h-2 overflow-hidden rounded-full bg-foreground/10">
-            <div
-              className={`h-full transition-all ${
-                data.totalSpent > data.totalBudget
-                  ? "bg-terracotta"
-                  : data.totalSpent / data.totalBudget > 0.8
-                    ? "bg-clay"
-                    : "bg-sage"
-              }`}
-              style={{
-                width: `${Math.min(100, (data.totalSpent / Math.max(1, data.totalBudget)) * 100)}%`,
-              }}
-            />
-          </div>
-        )}
-      </section>
+      <DashboardView
+        initialGrouped={grouped}
+        hasGroups={hasGroups}
+        hero={heroView}
+        grid={gridView}
+      />
 
       {/* Per-category breakdown */}
       {noBudgets ? (
@@ -208,5 +220,73 @@ export default async function ThisWeekPage() {
         )}
       </section>
     </div>
+  );
+}
+
+function remainingTone(remaining: number, budget: number) {
+  if (remaining < 0) return "text-terracotta";
+  if (budget > 0 && remaining < budget * 0.2) return "text-clay";
+  return "text-moss";
+}
+
+function ProgressBar({ spent, budget }: { spent: number; budget: number }) {
+  const ratio = spent / Math.max(1, budget);
+  const tone =
+    spent > budget
+      ? "bg-terracotta"
+      : ratio > 0.8
+        ? "bg-clay"
+        : "bg-sage";
+  return (
+    <div className="mt-5 h-2 overflow-hidden rounded-full bg-foreground/10">
+      <div
+        className={`h-full transition-all ${tone}`}
+        style={{ width: `${Math.min(100, ratio * 100)}%` }}
+      />
+    </div>
+  );
+}
+
+function GroupTile({ group, days }: { group: ThisWeekGroup; days: number }) {
+  const remaining = group.budget - group.spent;
+  const tone = remainingTone(remaining, group.budget);
+  return (
+    <article className="rounded-3xl border border-foreground/10 bg-surface/80 p-4 backdrop-blur">
+      <div className="flex items-center gap-2">
+        {group.color && (
+          <span
+            aria-hidden
+            className="h-2.5 w-2.5 shrink-0 rounded-full"
+            style={{ backgroundColor: group.color }}
+          />
+        )}
+        <p className="text-xs font-semibold uppercase tracking-wider text-foreground/50">
+          {group.name}
+        </p>
+      </div>
+      <p
+        className={`font-display mt-2 text-4xl font-medium tracking-tight sm:text-5xl ${tone}`}
+      >
+        {formatCurrency(remaining)}
+      </p>
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-foreground/60">
+        <span>
+          <span className="font-semibold text-foreground">
+            {formatCurrency(group.spent)}
+          </span>{" "}
+          of{" "}
+          <span className="font-semibold text-foreground">
+            {formatCurrency(group.budget)}
+          </span>
+        </span>
+        <span className="text-foreground/40">·</span>
+        <span>
+          {days} day{days === 1 ? "" : "s"} left
+        </span>
+      </div>
+      {group.budget > 0 && (
+        <ProgressBar spent={group.spent} budget={group.budget} />
+      )}
+    </article>
   );
 }

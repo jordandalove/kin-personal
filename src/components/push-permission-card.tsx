@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Bell, BellOff, Check } from "lucide-react";
+import { Bell, BellOff, Check, X } from "lucide-react";
 
 type Status = "unknown" | "unsupported" | "not-installed" | "denied" | "default" | "granted" | "working";
+
+const DISMISS_STORAGE_KEY = "kin:push-banner-dismissed";
 
 const VAPID_PUBLIC_KEY = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
 
@@ -35,10 +37,29 @@ function isStandalonePWA(): boolean {
  * different states: unsupported browser, requires PWA install, permission
  * denied, ready to enable, already enabled.
  */
-export function PushPermissionCard() {
+export function PushPermissionCard({
+  dismissible = false,
+  hideWhenEnabled = false,
+}: {
+  dismissible?: boolean;
+  hideWhenEnabled?: boolean;
+} = {}) {
   const [status, setStatus] = useState<Status>("unknown");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
+
+  useEffect(() => {
+    if (!dismissible || typeof window === "undefined") return;
+    setDismissed(window.localStorage.getItem(DISMISS_STORAGE_KEY) === "1");
+  }, [dismissible]);
+
+  function dismiss() {
+    setDismissed(true);
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(DISMISS_STORAGE_KEY, "1");
+    }
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -145,10 +166,14 @@ export function PushPermissionCard() {
   }
 
   if (status === "unknown") return null;
+  if (hideWhenEnabled && status === "working") return null;
+  if (dismissible && dismissed) return null;
+
+  const onDismiss = dismissible ? dismiss : undefined;
 
   if (status === "unsupported") {
     return (
-      <Card icon={<BellOff size={18} />} tone="muted" title="Notifications not supported">
+      <Card icon={<BellOff size={18} />} tone="muted" title="Notifications not supported" onDismiss={onDismiss}>
         Your browser doesn&rsquo;t support Web Push. Try Chrome, Edge, Firefox,
         or Safari on iOS 16.4+ after adding Kin to your home screen.
       </Card>
@@ -157,7 +182,7 @@ export function PushPermissionCard() {
 
   if (status === "not-installed") {
     return (
-      <Card icon={<Bell size={18} />} tone="warn" title="Add Kin to your home screen first">
+      <Card icon={<Bell size={18} />} tone="warn" title="Add Kin to your home screen first" onDismiss={onDismiss}>
         To enable notifications on iPhone, tap the <strong>Share</strong>{" "}
         button in Safari, then <strong>Add to Home Screen</strong>. Open Kin
         from the new icon and you&rsquo;ll see this option again.
@@ -167,7 +192,7 @@ export function PushPermissionCard() {
 
   if (status === "denied") {
     return (
-      <Card icon={<BellOff size={18} />} tone="warn" title="Notifications blocked">
+      <Card icon={<BellOff size={18} />} tone="warn" title="Notifications blocked" onDismiss={onDismiss}>
         You&rsquo;ve denied notification permission. On iOS, you&rsquo;ll need
         to remove Kin from your home screen and re-add it, then allow when
         prompted. On desktop, reset the site permission in your browser.
@@ -196,7 +221,7 @@ export function PushPermissionCard() {
 
   // default or granted-but-no-subscription
   return (
-    <Card icon={<Bell size={18} />} tone="cta" title="Get notified when anyone spends">
+    <Card icon={<Bell size={18} />} tone="cta" title="Get notified when anyone spends" onDismiss={onDismiss}>
       Turn on push notifications to see real-time updates on this device when
       your partner makes a purchase — no opening the app required.
       <div className="mt-3 flex flex-wrap gap-2">
@@ -219,11 +244,13 @@ function Card({
   tone,
   title,
   children,
+  onDismiss,
 }: {
   icon: React.ReactNode;
   tone: "cta" | "ok" | "warn" | "muted";
   title: string;
   children: React.ReactNode;
+  onDismiss?: () => void;
 }) {
   const toneClass =
     tone === "cta"
@@ -254,6 +281,16 @@ function Card({
         <p className="mb-1 font-semibold text-foreground">{title}</p>
         {children}
       </div>
+      {onDismiss && (
+        <button
+          type="button"
+          onClick={onDismiss}
+          aria-label="Dismiss"
+          className="-mr-1 -mt-1 flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-foreground/40 transition hover:bg-foreground/5 hover:text-foreground/70"
+        >
+          <X size={16} />
+        </button>
+      )}
     </div>
   );
 }
