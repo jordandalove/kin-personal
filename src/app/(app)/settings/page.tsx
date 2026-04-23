@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { SettingsForm } from "@/components/settings-form";
 import { ViewModeToggle } from "@/components/view-mode-toggle";
 import { PushPermissionCard } from "@/components/push-permission-card";
+import { WeeklySummaryToggle } from "@/components/weekly-summary-toggle";
 
 export default async function SettingsPage() {
   const { householdId, userId } = await requireHousehold();
@@ -13,7 +14,11 @@ export default async function SettingsPage() {
     getHouseholdSettings(householdId),
     prisma.user.findUnique({
       where: { id: userId },
-      select: { otpEnabled: true, showFullApp: true },
+      select: {
+        otpEnabled: true,
+        showFullApp: true,
+        weeklySummaryEnabled: true,
+      },
     }),
   ]);
   const settings = {
@@ -119,7 +124,12 @@ export default async function SettingsPage() {
         <h2 className="font-display mb-3 text-lg font-semibold text-foreground">
           Notifications
         </h2>
-        <PushPermissionCard />
+        <div className="space-y-3">
+          <PushPermissionCard />
+          <WeeklySummaryToggle
+            initialEnabled={user?.weeklySummaryEnabled ?? true}
+          />
+        </div>
       </section>
 
       <section className="rounded-3xl border border-foreground/10 bg-surface/80 p-6 backdrop-blur">

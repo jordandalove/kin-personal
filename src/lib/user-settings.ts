@@ -5,6 +5,7 @@ export type HouseholdSettings = {
   cycleKind: "WEEKLY" | "BIWEEKLY" | "SEMIMONTHLY" | "MONTHLY";
   cycleAnchorDate: Date | null;
   monthlySavingsTarget: number | null;
+  timezone: string;
 };
 
 const DEFAULT_SETTINGS: HouseholdSettings = {
@@ -12,6 +13,7 @@ const DEFAULT_SETTINGS: HouseholdSettings = {
   cycleKind: "MONTHLY",
   cycleAnchorDate: null,
   monthlySavingsTarget: null,
+  timezone: "America/Los_Angeles",
 };
 
 export async function getHouseholdSettings(
@@ -24,6 +26,7 @@ export async function getHouseholdSettings(
       cycleKind: true,
       cycleAnchorDate: true,
       monthlySavingsTarget: true,
+      timezone: true,
     },
   });
   if (!h) return DEFAULT_SETTINGS;
@@ -35,6 +38,7 @@ export async function getHouseholdSettings(
       h.monthlySavingsTarget !== null
         ? Number(h.monthlySavingsTarget.toString())
         : null,
+    timezone: h.timezone,
   };
 }
 

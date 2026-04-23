@@ -12,6 +12,7 @@ const householdSettingsSchema = z.object({
   cycleKind: z.enum(["WEEKLY", "BIWEEKLY", "SEMIMONTHLY", "MONTHLY"]),
   cycleAnchorDate: z.union([z.coerce.date(), z.literal("")]).optional(),
   monthlySavingsTarget: z.union([z.coerce.number().nonnegative(), z.literal("")]).optional(),
+  timezone: z.string().min(1).max(64),
 });
 
 // Per-user settings (just OTP for now).
@@ -36,6 +37,7 @@ export async function updateSettingsAction(
       formData.get("monthlySavingsTarget") !== ""
         ? formData.get("monthlySavingsTarget")
         : undefined,
+    timezone: formData.get("timezone") ?? "America/Los_Angeles",
   });
   const userParsed = userSettingsSchema.safeParse({
     otpEnabled: formData.get("otpEnabled") === "on",
@@ -65,6 +67,7 @@ export async function updateSettingsAction(
         cycleKind: householdParsed.data.cycleKind,
         cycleAnchorDate: anchor,
         monthlySavingsTarget: target,
+        timezone: householdParsed.data.timezone,
       },
     }),
     prisma.user.update({
@@ -107,4 +110,14 @@ export async function toggleDashboardViewAction(showGroupedDashboard: boolean) {
   });
   revalidatePath("/this-week");
   revalidatePath("/dashboard");
+}
+
+/** Toggle whether the current user receives the weekly recap (push + email). */
+export async function toggleWeeklySummaryAction(weeklySummaryEnabled: boolean) {
+  const { userId } = await requireHousehold();
+  await prisma.user.update({
+    where: { id: userId },
+    data: { weeklySummaryEnabled },
+  });
+  revalidatePath("/settings");
 }

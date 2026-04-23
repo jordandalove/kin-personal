@@ -9,6 +9,7 @@ import {
 } from "@/server/actions/user-settings";
 import { WEEKDAY_LABELS, CYCLE_LABELS } from "@/lib/user-settings";
 import type { UserSettings } from "@/lib/user-settings";
+import { TIMEZONE_OPTIONS } from "@/lib/timezone";
 
 type Analysis = Awaited<ReturnType<typeof analyzeSettingsAction>>;
 
@@ -38,6 +39,7 @@ export function SettingsForm({ initial }: { initial: UserSettings }) {
       ? String(initial.monthlySavingsTarget)
       : ""
   );
+  const [timezone, setTimezone] = useState(initial.timezone);
   const [analysis, setAnalysis] = useState<Analysis | null>(null);
   const [analyzing, startAnalyze] = useTransition();
 
@@ -149,6 +151,27 @@ export function SettingsForm({ initial }: { initial: UserSettings }) {
             onChange={(e) => setAnchor(e.target.value)}
             className={inputCls}
           />
+        </label>
+
+        <label className="block md:col-span-2">
+          <span className="mb-1 block text-xs font-semibold uppercase tracking-wider text-foreground/50">
+            Timezone
+            <span className="ml-1 font-normal normal-case text-foreground/40">
+              — used to send your weekly recap at the right local time
+            </span>
+          </span>
+          <select
+            name="timezone"
+            value={timezone}
+            onChange={(e) => setTimezone(e.target.value)}
+            className={selectCls}
+          >
+            {TIMEZONE_OPTIONS.map((tz) => (
+              <option key={tz.value} value={tz.value}>
+                {tz.label}
+              </option>
+            ))}
+          </select>
         </label>
       </div>
 

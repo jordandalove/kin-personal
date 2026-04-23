@@ -95,3 +95,62 @@ export async function sendPushToHousehold(
 
   return { sent, pruned };
 }
+
+/**
+ * Send a push notification to an explicit list of user ids — used by the
+ * weekly-summary cron, which only notifies users who've opted in (not all
+ * household members). Same prune-on-410 behavior as sendPushToHousehold.
+ */
+export async function sendPushToUsers(
+  userIds: string[],
+  payload: PushPayload
+): Promise<{ sent: number; pruned: number }> {
+  if (!configureVapid() || userIds.length === 0) {
+    return { sent: 0, pruned: 0 };
+  }
+
+  const subs = await prisma.pushSubscription.findMany({
+    where: { userId: { in: userIds } },
+  });
+
+  let sent = 0;
+  let pruned = 0;
+  const toDelete: string[] = [];
+
+  await Promise.all(
+    subs.map(async (sub) => {
+      try {
+        await webpush.sendNotification(
+          {
+            endpoint: sub.endpoint,
+            keys: { p256dh: sub.p256dh, auth: sub.auth },
+          },
+          JSON.stringify(payload)
+        );
+        sent += 1;
+      } catch (e) {
+        const statusCode =
+          typeof e === "object" && e !== null && "statusCode" in e
+            ? (e as { statusCode: number }).statusCode
+            : 0;
+        if (statusCode === 404 || statusCode === 410) {
+          toDelete.push(sub.id);
+          pruned += 1;
+        } else {
+          console.error("[push] send failed", {
+            statusCode,
+            endpoint: sub.endpoint.slice(0, 60) + "…",
+          });
+        }
+      }
+    })
+  );
+
+  if (toDelete.length > 0) {
+    await prisma.pushSubscription
+      .deleteMany({ where: { id: { in: toDelete } } })
+      .catch(() => {});
+  }
+
+  return { sent, pruned };
+}

@@ -68,31 +68,38 @@ export async function getThisWeek(
   );
   const remainingDays = Math.max(0, totalDays - elapsedDays);
 
-  const [budgets, spendAgg, recent, groupsList] = await Promise.all([
-    prisma.budget.findMany({
-      where: { householdId, scope: "WEEKLY", month: weekStart },
-      include: { category: { include: { group: true } } },
-    }),
-    prisma.transaction.groupBy({
-      by: ["categoryId"],
-      where: {
-        householdId,
-        type: "EXPENSE",
-        date: { gte: weekStart, lt: weekEnd },
-      },
-      _sum: { amount: true },
-    }),
-    prisma.transaction.findMany({
-      where: { householdId, date: { gte: weekStart, lt: weekEnd } },
-      include: { category: true },
-      orderBy: { date: "desc" },
-      take: 5,
-    }),
-    prisma.categoryGroup.findMany({
-      where: { householdId },
-      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
-    }),
-  ]);
+  const [budgets, spendAgg, recent, groupsList, allCategories] =
+    await Promise.all([
+      prisma.budget.findMany({
+        where: { householdId, scope: "WEEKLY", month: weekStart },
+        include: { category: { include: { group: true } } },
+      }),
+      prisma.transaction.groupBy({
+        by: ["categoryId"],
+        where: {
+          householdId,
+          type: "EXPENSE",
+          date: { gte: weekStart, lt: weekEnd },
+        },
+        _sum: { amount: true },
+      }),
+      prisma.transaction.findMany({
+        where: { householdId, date: { gte: weekStart, lt: weekEnd } },
+        include: { category: true },
+        orderBy: { date: "desc" },
+        take: 5,
+      }),
+      prisma.categoryGroup.findMany({
+        where: { householdId },
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+      }),
+      // Needed so the group rollup can include unbudgeted-but-spent
+      // categories (otherwise their spend disappears from group tiles).
+      prisma.category.findMany({
+        where: { householdId },
+        select: { id: true, groupId: true },
+      }),
+    ]);
 
   const spentByCategory = new Map(
     spendAgg.map((s) => [
@@ -134,15 +141,34 @@ export async function getThisWeek(
   // Roll category-level budget+spend up to the group level. Categories with
   // no group land in a synthetic "Everything Else" tile (groupId: null) so the
   // grouped dashboard view never silently drops a budget.
+  //
+  // Important: we walk every Category (not just the budgeted ones) so that an
+  // unbudgeted category with spend this week still contributes its spend to
+  // the right tile. Otherwise e.g. a "Shopping" category with no weekly
+  // budget would have its spend invisible in the grouped view, even though
+  // it shows up in the totals.
   const groupAccum = new Map<
     string | null,
     { budget: number; spent: number; categoryCount: number }
   >();
-  for (const c of categories) {
-    const key = c.groupId;
-    const cur = groupAccum.get(key) ?? { budget: 0, spent: 0, categoryCount: 0 };
-    cur.budget += c.budget;
-    cur.spent += c.spent;
+  const budgetByCategory = new Map(
+    categories.map((c) => [c.categoryId, c])
+  );
+  for (const cat of allCategories) {
+    const budgeted = budgetByCategory.get(cat.id);
+    const budget = budgeted?.budget ?? 0;
+    const spent = budgeted?.spent ?? spentByCategory.get(cat.id) ?? 0;
+    // Skip categories that have neither a budget nor any spend this week —
+    // they shouldn't pad the categoryCount on a tile.
+    if (budget === 0 && spent === 0) continue;
+    const key = cat.groupId;
+    const cur = groupAccum.get(key) ?? {
+      budget: 0,
+      spent: 0,
+      categoryCount: 0,
+    };
+    cur.budget += budget;
+    cur.spent += spent;
     cur.categoryCount += 1;
     groupAccum.set(key, cur);
   }

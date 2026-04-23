@@ -228,6 +228,210 @@ export function inviteEmail(params: {
   return { subject, html, text };
 }
 
+/**
+ * Weekly recap — savings-forward layout. Lead with what was saved, then
+ * spend totals, then per-category insights. Designed to make saving feel
+ * like the headline outcome, not a leftover.
+ */
+export function weeklySummaryEmail(params: {
+  weekLabel: string; // e.g. "Apr 14–20"
+  saved: number;
+  surplus: number;
+  totalSpent: number;
+  totalBudget: number;
+  totalIncome: number;
+  weeklySavingsTarget: number | null;
+  savingsProgress: number | null;
+  topSpend: { name: string; spent: number } | null;
+  bestSaver: { name: string; delta: number } | null;
+  biggestOverspend: { name: string; delta: number } | null;
+  countUnder: number;
+  countOver: number;
+  transactionCount: number;
+  dashboardUrl: string;
+}): { subject: string; html: string; text: string } {
+  const {
+    weekLabel,
+    saved,
+    surplus,
+    totalSpent,
+    totalBudget,
+    totalIncome,
+    weeklySavingsTarget,
+    savingsProgress,
+    topSpend,
+    bestSaver,
+    biggestOverspend,
+    countUnder,
+    countOver,
+    transactionCount,
+    dashboardUrl,
+  } = params;
+
+  const overspent = surplus < 0;
+  const fmt = (n: number) =>
+    `$${Math.abs(n).toLocaleString("en-US", {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 2,
+    })}`;
+
+  const subject = overspent
+    ? `Your week at Kin — ${fmt(-surplus)} over budget`
+    : `Your week at Kin — ${fmt(saved)} ready to save`;
+
+  // ----- Hero -----
+  const heroNumber = overspent ? `-${fmt(-surplus)}` : fmt(saved);
+  const heroLabel = overspent ? "Over budget this week" : "Available to save";
+  const heroColor = overspent ? C.terracotta : C.sage;
+
+  const heroBlock = `
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px 0;">
+      <tr>
+        <td align="center" style="background:${
+          overspent ? "rgba(200,90,60,0.06)" : "rgba(139,165,131,0.10)"
+        };border-radius:20px;padding:32px 16px;border:1px solid ${C.border};">
+          <p style="margin:0 0 8px 0;font-family:${SANS};font-size:11px;font-weight:700;letter-spacing:0.18em;text-transform:uppercase;color:${C.ink40};">${escapeHtml(heroLabel)}</p>
+          <p style="margin:0;font-family:${SERIF};font-weight:500;font-size:56px;line-height:1.05;letter-spacing:-0.03em;color:${heroColor};">${escapeHtml(heroNumber)}</p>
+          <p style="margin:12px 0 0 0;font-family:${SANS};font-size:13px;color:${C.ink70};">${escapeHtml(weekLabel)}</p>
+        </td>
+      </tr>
+    </table>`;
+
+  // ----- Savings progress (if target exists and not overspent) -----
+  let savingsBlock = "";
+  if (!overspent && weeklySavingsTarget && weeklySavingsTarget > 0) {
+    const pct = Math.min(100, Math.round((savingsProgress ?? 0) * 100));
+    const hit = (savingsProgress ?? 0) >= 1;
+    const message = hit
+      ? `You hit your weekly savings target of ${fmt(weeklySavingsTarget)} — that's <strong style="color:${C.ink};">${fmt(saved - weeklySavingsTarget)}</strong> on top.`
+      : `That's ${pct}% of your weekly savings target (${fmt(weeklySavingsTarget)}). Keep going.`;
+    savingsBlock = `
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px 0;">
+        <tr>
+          <td style="background:${C.warm};border-radius:16px;padding:20px 24px;">
+            <p style="margin:0 0 12px 0;font-family:${SANS};font-size:14px;line-height:1.6;color:${C.ink70};">${message}</p>
+            <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background:rgba(42,31,24,0.08);border-radius:99px;overflow:hidden;">
+              <tr>
+                <td style="height:8px;background:${C.sage};width:${pct}%;line-height:1px;font-size:1px;border-radius:99px;">&nbsp;</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>`;
+  } else if (overspent) {
+    savingsBlock = `
+      <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px 0;">
+        <tr>
+          <td style="background:rgba(200,90,60,0.06);border-radius:16px;padding:20px 24px;">
+            <p style="margin:0;font-family:${SANS};font-size:14px;line-height:1.6;color:${C.ink70};">Spending outpaced the budget by <strong style="color:${C.terracotta};">${fmt(-surplus)}</strong>. Worth a look at where it crept in — see the breakdown below.</p>
+          </td>
+        </tr>
+      </table>`;
+  }
+
+  // ----- Stats grid -----
+  const statsBlock = `
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="margin:0 0 24px 0;">
+      <tr>
+        ${statCell("Spent", fmt(totalSpent))}
+        ${statCell("Budget", fmt(totalBudget))}
+        ${statCell("Income", fmt(totalIncome))}
+      </tr>
+    </table>`;
+
+  // ----- Insights list -----
+  const insights: string[] = [];
+  if (topSpend && topSpend.spent > 0) {
+    insights.push(
+      `<strong style="color:${C.ink};">${escapeHtml(topSpend.name)}</strong> was your top spend at ${fmt(topSpend.spent)}.`
+    );
+  }
+  if (bestSaver && bestSaver.delta > 0) {
+    insights.push(
+      `You came in ${fmt(bestSaver.delta)} under on <strong style="color:${C.ink};">${escapeHtml(bestSaver.name)}</strong>.`
+    );
+  }
+  if (biggestOverspend && biggestOverspend.delta < 0) {
+    insights.push(
+      `<strong style="color:${C.ink};">${escapeHtml(biggestOverspend.name)}</strong> went ${fmt(-biggestOverspend.delta)} over.`
+    );
+  }
+  if (countUnder + countOver > 0) {
+    insights.push(
+      `${countUnder} categor${countUnder === 1 ? "y" : "ies"} hit budget, ${countOver} went over.`
+    );
+  }
+  if (transactionCount > 0) {
+    insights.push(
+      `${transactionCount} transaction${transactionCount === 1 ? "" : "s"} logged this week.`
+    );
+  }
+
+  const insightsBlock =
+    insights.length > 0
+      ? `<ul style="margin:0 0 24px 0;padding:0 0 0 18px;font-family:${SANS};font-size:14px;line-height:1.7;color:${C.ink70};">
+          ${insights.map((i) => `<li style="margin:0 0 6px 0;">${i}</li>`).join("\n")}
+        </ul>`
+      : "";
+
+  const html = buildEmail({
+    preheader: overspent
+      ? `${fmt(-surplus)} over budget this week — here's the breakdown.`
+      : `You can put ${fmt(saved)} toward savings this week.`,
+    headerVariant: overspent ? "terracotta" : "cream",
+    body: [
+      headline(overspent ? "A heavier week" : "You saved this week"),
+      tagline(
+        overspent
+          ? "Every week is a fresh start."
+          : "Every dollar saved is a dollar working for you."
+      ),
+      heroBlock,
+      savingsBlock,
+      paragraph(
+        overspent
+          ? "Here's what came in and went out:"
+          : "Here's the shape of your week:"
+      ),
+      statsBlock,
+      ...(insights.length > 0 ? [paragraph("A few things worth noting:")] : []),
+      insightsBlock,
+      ctaButton("Open Kin", dashboardUrl),
+      mutedNote(
+        "You're getting this because the weekly summary is on. Turn it off any time in Settings → Notifications."
+      ),
+    ].join("\n"),
+  });
+
+  // Plain-text fallback
+  const textLines = [
+    overspent
+      ? `Your week at Kin — ${fmt(-surplus)} over budget`
+      : `Your week at Kin — ${fmt(saved)} ready to save`,
+    weekLabel,
+    "",
+    overspent
+      ? `Spent ${fmt(totalSpent)} of ${fmt(totalBudget)} (${fmt(-surplus)} over).`
+      : `Spent ${fmt(totalSpent)} of ${fmt(totalBudget)}. ${fmt(saved)} available to save.`,
+    totalIncome > 0 ? `Income: ${fmt(totalIncome)}.` : "",
+    "",
+    ...insights.map((i) =>
+      "- " + i.replace(/<[^>]+>/g, "")
+    ),
+    "",
+    `Open Kin: ${dashboardUrl}`,
+  ].filter(Boolean);
+
+  return { subject, html, text: textLines.join("\n") };
+}
+
+function statCell(label: string, value: string): string {
+  return `<td align="center" valign="top" width="33%" style="padding:16px 8px;background:${C.warm};border-radius:14px;">
+    <p style="margin:0 0 4px 0;font-family:${SANS};font-size:10px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:${C.ink40};">${escapeHtml(label)}</p>
+    <p style="margin:0;font-family:${SERIF};font-weight:500;font-size:22px;line-height:1.1;color:${C.ink};">${escapeHtml(value)}</p>
+  </td>`;
+}
+
 // ----------------------------------------------------------------------------
 
 function escapeHtml(s: string): string {
