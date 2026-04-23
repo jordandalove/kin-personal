@@ -5,13 +5,18 @@ import { sendPushToUsers } from "@/lib/push";
 import { sendEmail } from "@/lib/email";
 import { weeklySummaryEmail } from "@/lib/email-templates";
 import { getWeeklySummary } from "@/server/queries/weekly-summary";
-import { localHourIn, localDayOfWeekIn } from "@/lib/timezone";
+import { localDayOfWeekIn } from "@/lib/timezone";
 
 /**
- * Hourly cron — sends each household its weekly recap on the morning of
- * their reset day. Vercel Cron hits this at the top of every hour; we walk
- * each household and only deliver to those whose local time matches the
- * trigger window AND haven't been sent for the week that just ended.
+ * Daily cron — sends each household its weekly recap on their local reset
+ * day. Vercel Cron (Hobby plan) is limited to once-per-day, so we fire at
+ * 13:00 UTC (≈ 6am Pacific / 9am Eastern / 2pm UK) and walk every
+ * household: deliver to those whose *local* day-of-week matches their
+ * weekStartDay AND who haven't been sent for the week that just ended.
+ *
+ * Tradeoff vs. an hourly cron: we can't pin the recap to a specific local
+ * hour. Households in very eastern timezones (AEST etc.) receive it
+ * shifted relative to US users. Acceptable for a US-focused app on Hobby.
  *
  * Auth: Vercel Cron sends `Authorization: Bearer ${CRON_SECRET}`. We accept
  * either that header or a `?key=` param (for manual testing) matching the
@@ -19,9 +24,6 @@ import { localHourIn, localDayOfWeekIn } from "@/lib/timezone";
  * still rate-limited by being internal-only.
  */
 
-// Hour-of-day (local) when the recap fires. 8am feels like a natural
-// "morning coffee" check-in moment without being intrusive.
-const DELIVERY_HOUR = 8;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export async function GET(request: Request) {
@@ -47,22 +49,16 @@ export async function GET(request: Request) {
   for (const h of households) {
     try {
       const tz = h.timezone || "UTC";
-      const localHour = localHourIn(now, tz);
       const localDow = localDayOfWeekIn(now, tz);
 
-      // Only fire at the configured local hour AND only on the reset day.
-      if (localHour !== DELIVERY_HOUR) {
-        results.push({ householdId: h.id, status: "skipped:not-delivery-hour" });
-        continue;
-      }
+      // Only fire on the household's local reset day.
       if (localDow !== h.weekStartDay) {
         results.push({ householdId: h.id, status: "skipped:not-reset-day" });
         continue;
       }
 
-      // The just-ended week. We use UTC week-aligned math on `now` (it's
-      // close enough — at the household's local 8am on their reset day,
-      // UTC's startOfWeek for them lands on the same day).
+      // The just-ended week. UTC week-aligned math on `now` — the
+      // dedupe via lastWeeklySummaryAt handles any off-by-day drift.
       const thisWeekStart = startOfWeek(now, h.weekStartDay);
       const lastWeekStart = new Date(thisWeekStart.getTime() - 7 * DAY_MS);
 
