@@ -58,6 +58,36 @@ body {
   transition:
     background-color 200ms ease,
     color 200ms ease;
+  /* Belt-and-suspenders: no matter what a child does, never let the page
+     itself scroll horizontally. Individual overflowing elements can still
+     opt into their own horizontal scroll container. */
+  overflow-x: clip;
+}
+
+/* ============================================================
+   Long tokens, URLs, endpoints — wrap mid-word so they don't
+   blow out containers on mobile. Applies to both inline and
+   block <code>. Individual code blocks that need horizontal
+   scrolling instead can override with .whitespace-pre.
+   ============================================================ */
+code {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+/* ============================================================
+   iOS zoom-on-focus fix — Safari (and all iOS browsers) auto-
+   zoom into an input on focus when its computed font-size is
+   less than 16px. Force 16px at mobile widths so focus doesn't
+   trigger a jarring zoom. Desktop keeps whatever the component
+   sets (usually text-sm / 14px).
+   ============================================================ */
+@media (max-width: 640px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
 }
 
 html.dark body {
