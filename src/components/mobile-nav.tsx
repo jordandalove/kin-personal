@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { KinLogo } from "@/components/kin-logo";
+import { RefreshButton } from "@/components/refresh-button";
 
 export type MobileNavItem = { href: string; label: string };
 
@@ -51,8 +52,9 @@ export function MobileNav({
     <>
       {/* Top bar — visible only below lg */}
       <div className="sticky top-0 z-30 flex items-center justify-between border-b border-foreground/10 bg-surface/80 px-4 py-3 backdrop-blur lg:hidden">
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2">
           {theme}
+          <RefreshButton />
         </div>
         <Link
           href={homeHref}

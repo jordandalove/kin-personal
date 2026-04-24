@@ -10,6 +10,7 @@ import { MobileNav } from "@/components/mobile-nav";
 import { MobileTabBar } from "@/components/mobile-tab-bar";
 import { SidebarNav } from "@/components/sidebar-nav";
 import { ServiceWorkerRegistrar } from "@/components/service-worker-registrar";
+import { NavProgress } from "@/components/nav-progress";
 import { getTheme } from "@/lib/theme";
 import { isDemoEmail } from "@/lib/demo";
 
@@ -113,6 +114,7 @@ export default async function AppLayout({
 
   return (
     <div className="flex min-h-screen flex-col lg:h-screen lg:overflow-hidden">
+      <NavProgress />
       {isDemo && <DemoBanner hasRealSession={hasRealSession} />}
       <MobileNav items={nav} footer={footer} homeHref={homeHref} theme={themeSwitcher} />
       <div className="flex flex-1 lg:overflow-hidden">
