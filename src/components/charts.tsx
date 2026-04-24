@@ -59,7 +59,18 @@ function chartColors(isDark: boolean) {
 
 type Slice = { name: string; amount: number; color: string | null };
 
-export function SpendingPie({ data }: { data: Slice[] }) {
+export function SpendingPie({
+  data,
+  centerLabel,
+  centerAmount,
+}: {
+  data: Slice[];
+  /** Caption above the big amount in the donut hole. */
+  centerLabel?: string;
+  /** When provided, replaces the auto-summed total (e.g. so a caller can
+   *  show a different aggregate from what the pie itself adds up to). */
+  centerAmount?: number;
+}) {
   const isDark = useIsDark();
   const c = chartColors(isDark);
 
@@ -69,40 +80,55 @@ export function SpendingPie({ data }: { data: Slice[] }) {
     );
   }
 
+  const total =
+    centerAmount ?? data.reduce((sum, s) => sum + s.amount, 0);
+
   return (
-    <ResponsiveContainer width="100%" height={260}>
-      <PieChart>
-        <Pie
-          data={data}
-          dataKey="amount"
-          nameKey="name"
-          cx="50%"
-          cy="50%"
-          innerRadius={60}
-          outerRadius={100}
-          paddingAngle={2}
-          stroke="none"
-        >
-          {data.map((entry, i) => (
-            <Cell
-              key={entry.name}
-              fill={entry.color || FALLBACK_COLORS[i % FALLBACK_COLORS.length]}
-            />
-          ))}
-        </Pie>
-        <Tooltip
-          formatter={(value) => formatCurrency(Number(value ?? 0))}
-          contentStyle={{
-            borderRadius: 12,
-            border: c.tooltipBorder,
-            background: c.tooltipBg,
-            color: c.text,
-            fontFamily: "var(--font-sans)",
-            fontSize: 13,
-          }}
-        />
-      </PieChart>
-    </ResponsiveContainer>
+    <div className="relative">
+      <ResponsiveContainer width="100%" height={280}>
+        <PieChart>
+          <Pie
+            data={data}
+            dataKey="amount"
+            nameKey="name"
+            cx="50%"
+            cy="50%"
+            innerRadius={92}
+            outerRadius={110}
+            paddingAngle={2}
+            stroke="none"
+          >
+            {data.map((entry, i) => (
+              <Cell
+                key={entry.name}
+                fill={entry.color || FALLBACK_COLORS[i % FALLBACK_COLORS.length]}
+              />
+            ))}
+          </Pie>
+          <Tooltip
+            formatter={(value) => formatCurrency(Number(value ?? 0))}
+            contentStyle={{
+              borderRadius: 12,
+              border: c.tooltipBorder,
+              background: c.tooltipBg,
+              color: c.text,
+              fontFamily: "var(--font-sans)",
+              fontSize: 13,
+            }}
+          />
+        </PieChart>
+      </ResponsiveContainer>
+      {centerLabel && (
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-foreground/50">
+            {centerLabel}
+          </p>
+          <p className="font-display mt-1 text-3xl font-medium tracking-tight text-foreground sm:text-4xl">
+            {formatCurrency(total)}
+          </p>
+        </div>
+      )}
+    </div>
   );
 }
 

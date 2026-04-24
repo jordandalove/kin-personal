@@ -85,17 +85,49 @@ export default async function ThisWeekPage() {
         grid={gridView}
       />
 
-      {/* Spend distribution — every category with spend this week,
-          regardless of whether it has a weekly budget. */}
+      {/* Spend distribution — donut + ranked list. Every category with
+          non-zero spend this week, regardless of whether it has a budget. */}
       {data.spendBreakdown.length > 0 && (
         <section className="rounded-3xl border border-foreground/10 bg-surface/80 p-6 backdrop-blur">
-          <h2 className="font-display mb-2 text-xl font-semibold text-foreground">
+          <h2 className="font-display mb-4 text-xl font-semibold text-foreground">
             Where it went
           </h2>
-          <p className="mb-4 text-xs text-foreground/50">
-            Every category you spent in this week, biggest first.
-          </p>
-          <SpendingPie data={data.spendBreakdown} />
+          <SpendingPie
+            data={data.spendBreakdown}
+            centerLabel="Total spent this week"
+            centerAmount={data.totalSpent}
+          />
+          <ul className="mt-6 divide-y divide-foreground/10">
+            {data.spendBreakdown.map((s) => {
+              const pct = data.totalSpent > 0
+                ? (s.amount / data.totalSpent) * 100
+                : 0;
+              return (
+                <li key={s.categoryId} className="flex items-center gap-3 py-3">
+                  <span
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full"
+                    style={{
+                      backgroundColor: s.color ? `${s.color}22` : "#f5e6c8",
+                      color: s.color ?? "#2A1F18",
+                    }}
+                  >
+                    <CategoryIcon name={s.icon} size={18} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-semibold text-foreground">
+                      {s.name}
+                    </p>
+                    <p className="text-xs text-foreground/50">
+                      {pct.toFixed(pct < 10 ? 1 : 0)}% of spend
+                    </p>
+                  </div>
+                  <p className="font-display text-base font-medium text-foreground">
+                    {formatCurrency(s.amount)}
+                  </p>
+                </li>
+              );
+            })}
+          </ul>
         </section>
       )}
 

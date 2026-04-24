@@ -25,9 +25,11 @@ export type ThisWeekGroup = {
 };
 
 export type ThisWeekSpendSlice = {
+  categoryId: string;
   name: string;
   amount: number;
   color: string | null;
+  icon: string | null;
 };
 
 export type ThisWeekData = {
@@ -110,7 +112,7 @@ export async function getThisWeek(
       // for slices regardless of whether the category has a budget.
       prisma.category.findMany({
         where: { householdId },
-        select: { id: true, name: true, color: true, groupId: true },
+        select: { id: true, name: true, color: true, icon: true, groupId: true },
       }),
     ]);
 
@@ -220,9 +222,11 @@ export async function getThisWeek(
   // (e.g. one-off Shopping charges) still gets a slice.
   const spendBreakdown: ThisWeekSpendSlice[] = allCategories
     .map((c) => ({
+      categoryId: c.id,
       name: c.name,
       amount: spentByCategory.get(c.id) ?? 0,
       color: c.color,
+      icon: c.icon,
     }))
     .filter((s) => s.amount > 0)
     .sort((a, b) => b.amount - a.amount);
