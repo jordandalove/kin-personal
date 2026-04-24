@@ -8,12 +8,13 @@ import { formatCurrency, formatDay } from "@/lib/money";
 import { CategoryIcon } from "@/components/category-icon";
 import { PushPermissionCard } from "@/components/push-permission-card";
 import { DashboardView } from "@/components/dashboard-view";
+import { SpendingPie } from "@/components/charts";
 
 export default async function ThisWeekPage() {
   const { householdId, userId } = await requireHousehold();
   const settings = await getHouseholdSettings(householdId);
   const [data, user] = await Promise.all([
-    getThisWeek(householdId, settings.weekStartDay),
+    getThisWeek(householdId, settings.weekStartDay, settings.timezone),
     prisma.user.findUnique({
       where: { id: userId },
       select: { showGroupedDashboard: true },
@@ -83,6 +84,20 @@ export default async function ThisWeekPage() {
         hero={heroView}
         grid={gridView}
       />
+
+      {/* Spend distribution — every category with spend this week,
+          regardless of whether it has a weekly budget. */}
+      {data.spendBreakdown.length > 0 && (
+        <section className="rounded-3xl border border-foreground/10 bg-surface/80 p-6 backdrop-blur">
+          <h2 className="font-display mb-2 text-xl font-semibold text-foreground">
+            Where it went
+          </h2>
+          <p className="mb-4 text-xs text-foreground/50">
+            Every category you spent in this week, biggest first.
+          </p>
+          <SpendingPie data={data.spendBreakdown} />
+        </section>
+      )}
 
       {/* Per-category breakdown */}
       {noBudgets ? (

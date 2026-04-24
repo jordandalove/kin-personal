@@ -1,5 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { startOfWeek } from "@/lib/range";
+import { localDayOfWeekIn } from "@/lib/timezone";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -23,6 +24,12 @@ export type ThisWeekGroup = {
   categoryCount: number;
 };
 
+export type ThisWeekSpendSlice = {
+  name: string;
+  amount: number;
+  color: string | null;
+};
+
 export type ThisWeekData = {
   weekStart: Date;
   weekEnd: Date;
@@ -34,6 +41,8 @@ export type ThisWeekData = {
   totalRemaining: number;
   categories: ThisWeekCategory[];
   groups: ThisWeekGroup[];
+  /** Every category with non-zero expense this week. Drives the pie chart. */
+  spendBreakdown: ThisWeekSpendSlice[];
   /** Categories with no weekly budget set but with spending this week. */
   uncategorizedSpend: number;
   recentTransactions: {
@@ -54,19 +63,21 @@ export type ThisWeekData = {
  */
 export async function getThisWeek(
   householdId: string,
-  weekStartDay: number
+  weekStartDay: number,
+  timezone: string = "UTC"
 ): Promise<ThisWeekData> {
   const now = new Date();
   const weekStart = startOfWeek(now, weekStartDay);
   const weekEnd = new Date(weekStart.getTime() + 7 * DAY_MS);
 
+  // Days math is timezone-aware: compute elapsed from the household's local
+  // day-of-week so a 6pm Saturday in Pacific (= Sunday UTC) still counts as
+  // day 1 of a Saturday-start week. `remainingDays` includes today so the UI
+  // reads "1 day left" on the final day, not "0".
   const totalDays = 7;
-  const elapsedMs = now.getTime() - weekStart.getTime();
-  const elapsedDays = Math.max(
-    1,
-    Math.min(totalDays, Math.floor(elapsedMs / DAY_MS) + 1)
-  );
-  const remainingDays = Math.max(0, totalDays - elapsedDays);
+  const localDow = localDayOfWeekIn(now, timezone);
+  const elapsedDays = ((localDow - weekStartDay + 7) % 7) + 1;
+  const remainingDays = totalDays - elapsedDays + 1;
 
   const [budgets, spendAgg, recent, groupsList, allCategories] =
     await Promise.all([
@@ -95,9 +106,11 @@ export async function getThisWeek(
       }),
       // Needed so the group rollup can include unbudgeted-but-spent
       // categories (otherwise their spend disappears from group tiles).
+      // Also drives the spend-breakdown pie chart — needs name + color
+      // for slices regardless of whether the category has a budget.
       prisma.category.findMany({
         where: { householdId },
-        select: { id: true, groupId: true },
+        select: { id: true, name: true, color: true, groupId: true },
       }),
     ]);
 
@@ -202,6 +215,18 @@ export async function getThisWeek(
       : []),
   ].filter((g) => g.categoryCount > 0);
 
+  // Spend breakdown for the pie chart: every category with non-zero expense
+  // this week, biggest first. Independent of budget so unbudgeted spending
+  // (e.g. one-off Shopping charges) still gets a slice.
+  const spendBreakdown: ThisWeekSpendSlice[] = allCategories
+    .map((c) => ({
+      name: c.name,
+      amount: spentByCategory.get(c.id) ?? 0,
+      color: c.color,
+    }))
+    .filter((s) => s.amount > 0)
+    .sort((a, b) => b.amount - a.amount);
+
   return {
     weekStart,
     weekEnd,
@@ -213,6 +238,7 @@ export async function getThisWeek(
     totalRemaining,
     categories,
     groups,
+    spendBreakdown,
     uncategorizedSpend,
     recentTransactions: recent.map((t) => ({
       id: t.id,
