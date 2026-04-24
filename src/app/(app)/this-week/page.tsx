@@ -295,8 +295,7 @@ function ProgressBar({ spent, budget }: { spent: number; budget: number }) {
 }
 
 function GroupTile({ group, days }: { group: ThisWeekGroup; days: number }) {
-  const remaining = group.budget - group.spent;
-  const tone = remainingTone(remaining, group.budget);
+  const tone = remainingTone(group.remaining, group.budget);
   return (
     <article className="rounded-3xl border border-foreground/10 bg-surface/80 p-4 backdrop-blur">
       <div className="flex items-center gap-2">
@@ -314,7 +313,7 @@ function GroupTile({ group, days }: { group: ThisWeekGroup; days: number }) {
       <p
         className={`font-display mt-2 text-4xl font-medium tracking-tight sm:text-5xl ${tone}`}
       >
-        {formatCurrency(remaining)}
+        {formatCurrency(group.remaining)}
       </p>
       <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-foreground/60">
         <span>
@@ -333,6 +332,12 @@ function GroupTile({ group, days }: { group: ThisWeekGroup; days: number }) {
       </div>
       {group.budget > 0 && (
         <ProgressBar spent={group.spent} budget={group.budget} />
+      )}
+      {group.overageAbsorbed !== undefined && group.overageAbsorbed > 0 && (
+        <p className="mt-2 text-[11px] leading-snug text-foreground/50">
+          Minus {formatCurrency(group.overageAbsorbed)} absorbed from over-budget
+          groups.
+        </p>
       )}
     </article>
   );

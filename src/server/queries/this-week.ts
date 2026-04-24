@@ -21,6 +21,20 @@ export type ThisWeekGroup = {
   color: string | null;
   budget: number;
   spent: number;
+  /**
+   * What's actually left to spend on this tile. For named groups this is
+   * simply `budget - spent` (can be negative if overspent). For the
+   * "Everything Else" tile this additionally subtracts any overage from
+   * other groups, so the number reflects the true spendable surplus for
+   * the household — not a per-group promise that ignores overdraw.
+   */
+  remaining: number;
+  /**
+   * Only set on the Everything Else tile when it has absorbed overage
+   * from other groups. Drives a small explanatory caption in the UI so
+   * the user understands why `remaining` is less than `budget - spent`.
+   */
+  overageAbsorbed?: number;
   categoryCount: number;
 };
 
@@ -187,7 +201,17 @@ export async function getThisWeek(
     cur.categoryCount += 1;
     groupAccum.set(key, cur);
   }
-  const groups: ThisWeekGroup[] = [
+  // Raw per-group aggregates — before any "Everything Else absorbs overage"
+  // adjustments. Needed twice: once to sum overage, once to emit tiles.
+  type RawGroup = {
+    groupId: string | null;
+    name: string;
+    color: string | null;
+    budget: number;
+    spent: number;
+    categoryCount: number;
+  };
+  const rawGroups: RawGroup[] = [
     ...groupsList.map((g) => {
       const agg = groupAccum.get(g.id) ?? {
         budget: 0,
@@ -212,10 +236,33 @@ export async function getThisWeek(
             budget: groupAccum.get(null)!.budget,
             spent: groupAccum.get(null)!.spent,
             categoryCount: groupAccum.get(null)!.categoryCount,
-          } satisfies ThisWeekGroup,
+          } as RawGroup,
         ]
       : []),
   ].filter((g) => g.categoryCount > 0);
+
+  // If any named (non-EE) group is overspent, that overage effectively came
+  // out of the household's "other" money — so pull it off the Everything
+  // Else tile's remaining. This keeps the EE tile honest: the number it
+  // shows is what the user can actually still spend without making things
+  // worse, rather than a per-group promise that ignores overdraw elsewhere.
+  const overageFromNamedGroups = rawGroups.reduce(
+    (sum, g) =>
+      g.groupId !== null ? sum + Math.max(0, g.spent - g.budget) : sum,
+    0
+  );
+
+  const groups: ThisWeekGroup[] = rawGroups.map((g) => {
+    const baseRemaining = g.budget - g.spent;
+    if (g.groupId === null && overageFromNamedGroups > 0) {
+      return {
+        ...g,
+        remaining: baseRemaining - overageFromNamedGroups,
+        overageAbsorbed: overageFromNamedGroups,
+      };
+    }
+    return { ...g, remaining: baseRemaining };
+  });
 
   // Spend breakdown for the pie chart: every category with non-zero expense
   // this week, biggest first. Independent of budget so unbudgeted spending
