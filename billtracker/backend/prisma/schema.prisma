@@ -1,0 +1,68 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// A single Plaid Item = one connected bank login (accounts + transactions come from it).
+model PlaidItem {
+  id           String   @id @default(cuid())
+  itemId       String   @unique
+  accessToken  String
+  institution  String?
+  syncCursor   String?
+  createdAt    DateTime @default(now())
+  transactions Transaction[]
+}
+
+model Transaction {
+  id          String    @id // Plaid transaction_id
+  plaidItem   PlaidItem @relation(fields: [plaidItemId], references: [id], onDelete: Cascade)
+  plaidItemId String
+  accountId   String
+  name        String
+  amount      Float // Plaid convention: positive = money out, negative = money in
+  date        DateTime
+  pending     Boolean   @default(false)
+  category    String?
+  createdAt   DateTime  @default(now())
+
+  @@index([date])
+}
+
+// A recurring or one-off bill the user tracks manually (rent, Netflix, etc).
+model Bill {
+  id          String    @id @default(cuid())
+  name        String
+  amount      Float
+  dueDay      Int? // day of month, 1-31, for recurring bills
+  dueDate     DateTime? // explicit due date for one-off bills
+  recurring   Boolean   @default(true)
+  autopay     Boolean   @default(false)
+  category    String?
+  createdAt   DateTime  @default(now())
+  payments    BillPayment[]
+}
+
+// Records that a given bill was paid for a specific period (so recurring bills
+// can be marked paid/unpaid each cycle without duplicating the Bill row).
+model BillPayment {
+  id       String   @id @default(cuid())
+  bill     Bill     @relation(fields: [billId], references: [id], onDelete: Cascade)
+  billId   String
+  amount   Float
+  paidDate DateTime @default(now())
+  periodKey String  // e.g. "2026-08" for the month/cycle this payment covers
+
+  @@unique([billId, periodKey])
+}
+
+// The user's target weekly spending budget (excluding bills), used to compute "left this week".
+model WeeklyBudget {
+  id       String @id @default(cuid())
+  amount   Float
+  effectiveFrom DateTime @default(now())
+}
